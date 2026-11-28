@@ -1,7 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { monthKey, overviewQuery } from '@/features/dashboard/overviewQuery';
 import { isAxiosError } from 'axios';
-import { preloadWorkspaceRoute } from '@/app/workspaceRoutes';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { api, ApiResponse } from '@/lib/api';
 import { User, AuthResponse } from '@/types/auth';
@@ -19,7 +16,6 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const cached = window.localStorage.getItem('user');
@@ -89,24 +85,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user', JSON.stringify(authUser));
-    if (authUser.id) void queryClient.prefetchQuery(overviewQuery(monthKey(new Date()), authUser.id));
     setUser(authUser);
   };
 
   const login = async (email: string, password: string) => {
-    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/login', { email, password });
     acceptSession(response.data.data);
   };
 
   const loginDemo = async () => {
-    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/demo');
     acceptSession(response.data.data);
   };
 
   const register = async (email: string, password: string, displayName: string) => {
-    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/register', { email, password, displayName });
     acceptSession(response.data.data);
   };

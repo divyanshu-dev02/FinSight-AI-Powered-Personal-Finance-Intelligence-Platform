@@ -4,14 +4,13 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { AppLayout } from '@/app/AppLayout';
-import { workspaceRoutes } from '@/app/workspaceRoutes';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
-const DashboardPage = lazy(workspaceRoutes['/dashboard']);
-const AccountsPage = lazy(workspaceRoutes['/accounts']);
-const TransactionsPage = lazy(workspaceRoutes['/transactions']);
-const PlanningPage = lazy(workspaceRoutes['/planning']);
-const CopilotPage = lazy(workspaceRoutes['/copilot']);
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then(module => ({ default: module.DashboardPage })));
+const AccountsPage = lazy(() => import('@/features/accounts/AccountsPage').then(module => ({ default: module.AccountsPage })));
+const TransactionsPage = lazy(() => import('@/features/transactions/TransactionsPage').then(module => ({ default: module.TransactionsPage })));
+const CopilotPage = lazy(() => import('@/features/copilot/CopilotPage').then(module => ({ default: module.CopilotPage })));
+const PlanningPage = lazy(() => import('@/features/planning/PlanningPage').then(module => ({ default: module.PlanningPage })));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();

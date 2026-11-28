@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
@@ -11,22 +10,16 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function renderLoginPage() {
-  return render(
-    <BrowserRouter>
-      <QueryClientProvider client={new QueryClient()}>
-        <AuthProvider>
-          <LoginPage />
-        </AuthProvider>
-      </QueryClientProvider>
-    </BrowserRouter>
-  );
-}
-
 describe('LoginPage', () => {
   it('renders sign in heading, email and password inputs', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: {} } });
-    renderLoginPage();
+    render(
+      <BrowserRouter>
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </BrowserRouter>
+    );
 
     expect(screen.getByText('Sign in to your account')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
@@ -46,7 +39,7 @@ describe('LoginPage', () => {
     });
 
     await act(async () => {
-      renderLoginPage();
+      render(<BrowserRouter><AuthProvider><LoginPage /></AuthProvider></BrowserRouter>);
     });
 
     expect(get).toHaveBeenCalledWith('/auth/me');
@@ -58,19 +51,16 @@ describe('LoginPage', () => {
     const email = 'demo@example.test';
     vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: { email } } });
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: {
-      accessToken: 'demo-session', refreshToken: 'demo-refresh', user: { email, id: 'demo-user' },
+      accessToken: 'demo-session', refreshToken: 'demo-refresh', user: { email },
     } } });
 
-    renderLoginPage();
+    render(<BrowserRouter><AuthProvider><LoginPage /></AuthProvider></BrowserRouter>);
     fireEvent.click(await screen.findByRole('button', { name: /auto-fill demo credentials/i }));
     expect(screen.getByPlaceholderText('you@example.com')).toHaveValue(email);
     expect(screen.queryByPlaceholderText('••••••••')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/auth/demo'));
     expect(localStorage.getItem('accessToken')).toBe('demo-session');
-    expect(api.get).toHaveBeenCalledWith('/dashboard/summary', expect.objectContaining({
-      params: { month: expect.stringMatching(/^\d{4}-\d{2}$/) },
-    }));
   });
 });
 

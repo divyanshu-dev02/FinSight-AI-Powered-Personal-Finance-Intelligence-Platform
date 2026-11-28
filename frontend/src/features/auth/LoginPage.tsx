@@ -1,6 +1,6 @@
-import { useAuthAvailability } from './useAuthAvailability';
 import { AuthShell } from './AuthShell';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, type ApiResponse } from '@/lib/api';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -18,13 +18,34 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
   const navigate = useNavigate();
-  const { availability, retry } = useAuthAvailability();
-  const backendReady = availability.state === 'ready';
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const demoEmail = availability.state === 'ready' ? availability.demoEmail : null;
+  const [demoEmail, setDemoEmail] = useState<string>();
   const [useDemo, setUseDemo] = useState(false);
   const [demoPending, setDemoPending] = useState(false);
+
+  useEffect(() => {
+    const request = new AbortController();
+    const retryDelays = [3_000, 7_000, 15_000, 25_000];
+    let timer: number | undefined;
+    async function loadDemo(attempt = 0) {
+      try {
+        const response = await api.get<ApiResponse<{ email?: string }>>('/auth/demo', { signal: request.signal });
+        if (response.data?.success !== true || !response.data.data) throw new Error('Backend response unavailable');
+        if (!request.signal.aborted) setDemoEmail(response.data.data.email);
+      } catch {
+        const delay = retryDelays[attempt];
+        if (!request.signal.aborted && delay !== undefined) {
+          timer = window.setTimeout(() => void loadDemo(attempt + 1), delay);
+        }
+      }
+    }
+    void loadDemo();
+    return () => {
+      request.abort();
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const {
     register,
@@ -38,7 +59,6 @@ export function LoginPage() {
   });
 
   const onSubmit = async (data: LoginFormData) => {
-    if (!backendReady) return;
     setErrorMessage(null);
     try {
       await login(data.email, data.password);
@@ -54,7 +74,6 @@ export function LoginPage() {
 
   const enterDemo = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!backendReady) return;
     setErrorMessage(null);
     setDemoPending(true);
     try {
@@ -69,7 +88,7 @@ export function LoginPage() {
 
 
   return (
-    <AuthShell title="Sign in to your account" description="Open your personal finance workspace." availability={availability} onRetry={retry}>
+    <AuthShell title="Sign in to your account" description="Open your personal finance workspace.">
         {errorMessage && (
           <div role="alert" className="rounded-xl bg-red-50 p-4 border border-red-200">
             <p className="text-xs text-red-700 leading-relaxed">{errorMessage}</p>
@@ -130,7 +149,7 @@ export function LoginPage() {
 
           <button
             type="submit"
-            disabled={!backendReady || isSubmitting || demoPending}
+            disabled={isSubmitting || demoPending}
             className="flex w-full justify-center items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-all cursor-pointer"
           >
             {isSubmitting || demoPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
