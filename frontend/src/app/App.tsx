@@ -4,9 +4,10 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { AppLayout } from '@/app/AppLayout';
+import { loadDashboard } from '@/app/loadDashboard';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
-const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage').then(module => ({ default: module.DashboardPage })));
+const DashboardPage = lazy(loadDashboard);
 const AccountsPage = lazy(() => import('@/features/accounts/AccountsPage').then(module => ({ default: module.AccountsPage })));
 const TransactionsPage = lazy(() => import('@/features/transactions/TransactionsPage').then(module => ({ default: module.TransactionsPage })));
 const CopilotPage = lazy(() => import('@/features/copilot/CopilotPage').then(module => ({ default: module.CopilotPage })));
