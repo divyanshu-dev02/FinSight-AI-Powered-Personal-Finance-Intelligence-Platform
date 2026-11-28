@@ -1,6 +1,7 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { ArrowLeftRight, CalendarDays, LayoutDashboard, LogOut, Sparkles, Wallet } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { preloadWorkspaceRoute } from './workspaceRoutes';
 import { Brand } from '@/components/Brand';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -11,13 +12,25 @@ const navItems = [
   { label: 'Transactions', path: '/transactions', icon: ArrowLeftRight },
   { label: 'Planning', path: '/planning', icon: CalendarDays },
   { label: 'Copilot', path: '/copilot', icon: Sparkles },
-];
+] as const;
 
 export function AppLayout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const activePage = navItems.find(item => pathname === item.path)?.label ?? 'Dashboard';
   const initials = (user?.displayName?.trim() || 'User').split(/\s+/).slice(0, 2).map(word => word[0]).join('');
+
+  useEffect(() => {
+    const preloadOtherPages = () => {
+      navItems.filter(({ path }) => path !== pathname).forEach(({ path }) => preloadWorkspaceRoute(path));
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(preloadOtherPages, { timeout: 2_000 });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(preloadOtherPages, 1_000);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
 
   return (
     <div className="workspace">
@@ -28,7 +41,9 @@ export function AppLayout() {
         <Link to="/dashboard" className="sidebar-brand" aria-label="FinSight dashboard"><Brand /></Link>
         <nav aria-label="Main navigation" className="workspace-nav">
           {navItems.map(({ label, path, icon: Icon }) => (
-            <NavLink key={path} to={path} className="workspace-nav-link" end>
+            <NavLink key={path} to={path} className="workspace-nav-link" end
+              onPointerEnter={() => preloadWorkspaceRoute(path)}
+              onFocus={() => preloadWorkspaceRoute(path)}>
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
               <span>{label}</span>
             </NavLink>

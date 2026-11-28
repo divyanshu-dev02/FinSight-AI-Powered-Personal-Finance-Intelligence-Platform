@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { monthKey, overviewQuery } from '@/features/dashboard/overviewQuery';
 import { isAxiosError } from 'axios';
-import { loadDashboard } from '@/app/loadDashboard';
+import { preloadWorkspaceRoute } from '@/app/workspaceRoutes';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { api, ApiResponse } from '@/lib/api';
 import { User, AuthResponse } from '@/types/auth';
@@ -94,19 +94,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (email: string, password: string) => {
-    void loadDashboard().catch(() => undefined);
+    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/login', { email, password });
     acceptSession(response.data.data);
   };
 
   const loginDemo = async () => {
-    void loadDashboard().catch(() => undefined);
+    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/demo');
     acceptSession(response.data.data);
   };
 
   const register = async (email: string, password: string, displayName: string) => {
-    void loadDashboard().catch(() => undefined);
+    preloadWorkspaceRoute('/dashboard');
     const response = await api.post<ApiResponse<AuthResponse>>('/auth/register', { email, password, displayName });
     acceptSession(response.data.data);
   };
