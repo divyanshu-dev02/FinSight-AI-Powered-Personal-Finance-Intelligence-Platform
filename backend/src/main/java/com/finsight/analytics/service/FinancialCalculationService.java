@@ -16,7 +16,9 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -63,11 +65,19 @@ public class FinancialCalculationService {
 
         // 1. Calculate Net Worth, Total Assets & Total Liabilities (with multi-currency conversion)
         List<FinancialAccount> accounts = accountRepository.findByUserAndActiveTrueOrderByCreatedAtDesc(user);
+        Map<UUID, BigDecimal> balanceDeltas = accounts.isEmpty() ? Map.of()
+                : transactionRepository.sumAccountBalanceDeltas(
+                        accounts.stream().map(FinancialAccount::getId).toList(), TransactionDirection.CREDIT)
+                .stream()
+                .collect(Collectors.toMap(TransactionRepository.AccountBalanceDelta::getAccountId,
+                        TransactionRepository.AccountBalanceDelta::getDelta));
         BigDecimal totalAssets = BigDecimal.ZERO;
         BigDecimal totalLiabilities = BigDecimal.ZERO;
 
         for (FinancialAccount acc : accounts) {
-            BigDecimal nativeBalance = calculateAccountBalance(acc);
+            BigDecimal nativeBalance = acc.getOpeningBalance()
+                    .add(balanceDeltas.getOrDefault(acc.getId(), BigDecimal.ZERO))
+                    .setScale(4, RoundingMode.HALF_UP);
             BigDecimal convertedBalance = currencyConverter.convert(nativeBalance, acc.getCurrency(), baseCurrency);
 
             if (acc.getType() == AccountType.LOAN) {

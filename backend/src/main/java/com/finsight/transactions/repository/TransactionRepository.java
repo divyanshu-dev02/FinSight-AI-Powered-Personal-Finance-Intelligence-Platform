@@ -35,6 +35,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             @Param("account") FinancialAccount account,
             @Param("direction") TransactionDirection direction);
 
+    interface AccountBalanceDelta {
+        UUID getAccountId();
+        BigDecimal getDelta();
+    }
+
+    @Query("""
+            SELECT t.account.id AS accountId,
+                   SUM(CASE WHEN t.direction = :credit THEN t.amount ELSE -t.amount END) AS delta
+            FROM Transaction t
+            WHERE t.account.id IN :accountIds
+            GROUP BY t.account.id
+            """)
+    List<AccountBalanceDelta> sumAccountBalanceDeltas(
+            @Param("accountIds") List<UUID> accountIds,
+            @Param("credit") TransactionDirection credit);
+
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
            "WHERE t.user = :user AND t.direction = :direction " +
            "AND t.transactionDate BETWEEN :startDate AND :endDate " +

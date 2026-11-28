@@ -83,17 +83,22 @@ class FinancialCalculationServiceTest {
         when(accountRepository.findByUserAndActiveTrueOrderByCreatedAtDesc(user))
                 .thenReturn(List.of(checking, usdSavings, loan));
 
-        when(transactionRepository.sumAmountByAccountAndDirection(any(), any()))
-                .thenReturn(BigDecimal.ZERO);
+        checking.setId(UUID.randomUUID());
+        usdSavings.setId(UUID.randomUUID());
+        loan.setId(UUID.randomUUID());
+        var checkingDelta = org.mockito.Mockito.mock(TransactionRepository.AccountBalanceDelta.class);
+        when(checkingDelta.getAccountId()).thenReturn(checking.getId());
+        when(checkingDelta.getDelta()).thenReturn(new BigDecimal("-500.25"));
+        when(transactionRepository.sumAccountBalanceDeltas(
+                List.of(checking.getId(), usdSavings.getId(), loan.getId()), TransactionDirection.CREDIT))
+                .thenReturn(List.of(checkingDelta));
 
         FinancialSummaryResponse summary = calculationService.calculateMonthlySummary(user, YearMonth.of(2026, 11));
 
-        // Assets = 100,000 (checking) + 86,500 (usdSavings) = 186,500
-        assertThat(summary.totalAssets()).isEqualByComparingTo("186500.0000");
+        assertThat(summary.totalAssets()).isEqualByComparingTo("185999.7500");
         // Liabilities = 50,000 (loan)
         assertThat(summary.totalLiabilities()).isEqualByComparingTo("50000.0000");
-        // Net Worth = 186,500 - 50,000 = 136,500
-        assertThat(summary.totalNetWorth()).isEqualByComparingTo("136500.0000");
+        assertThat(summary.totalNetWorth()).isEqualByComparingTo("135999.7500");
     }
 
     @Test

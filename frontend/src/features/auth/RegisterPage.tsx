@@ -1,3 +1,4 @@
+import { useAuthAvailability } from './useAuthAvailability';
 import { AuthShell } from './AuthShell';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -27,6 +28,8 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 export function RegisterPage() {
   const { register: registerAuth } = useAuth();
   const navigate = useNavigate();
+  const { availability, retry } = useAuthAvailability();
+  const backendReady = availability.state === 'ready';
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const {
@@ -38,6 +41,7 @@ export function RegisterPage() {
   });
 
   const onSubmit = async (data: RegisterFormData) => {
+    if (!backendReady) return;
     setErrorMessage(null);
     try {
       await registerAuth(data.email, data.password, data.displayName);
@@ -49,7 +53,7 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Create your account" description="Set up your personal finance workspace.">
+    <AuthShell title="Create your account" description="Set up your personal finance workspace." availability={availability} onRetry={retry}>
         {errorMessage && (
           <div role="alert" className="rounded-lg bg-red-50 p-4 border border-red-200">
             <p className="text-sm text-red-700">{errorMessage}</p>
@@ -119,7 +123,7 @@ export function RegisterPage() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={!backendReady || isSubmitting}
             className="flex w-full justify-center items-center rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-colors"
           >
             {isSubmitting ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}

@@ -2,6 +2,8 @@ package com.finsight.identity.service;
 
 import com.finsight.identity.entity.AccountStatus;
 import com.finsight.identity.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -18,12 +20,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.UUID;
 
 @Component
 @Profile({"local", "hosted-demo"})
 public class DemoCredentials implements ApplicationRunner {
 
+    private static final Logger log = LoggerFactory.getLogger(DemoCredentials.class);
     static final UUID DEMO_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     static final UUID HOSTED_ID = UUID.fromString("d6422a31-8c2d-4cb8-9a56-b0ffccb54bda");
     public static final String HOSTED_EMAIL = "demo@finsight.local";
@@ -81,11 +85,13 @@ public class DemoCredentials implements ApplicationRunner {
         }
 
         if (hostedProfile) {
+            long started = System.nanoTime();
             jdbc.sql("SELECT set_config('finsight.demo_mode', 'hosted', true)").query(String.class).single();
             jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
                 ScriptUtils.executeSqlScript(connection, new ClassPathResource("demo/seed.sql"));
                 return null;
             });
+            log.info("Hosted demo seed completed in {} ms", Duration.ofNanos(System.nanoTime() - started).toMillis());
         }
     }
 
