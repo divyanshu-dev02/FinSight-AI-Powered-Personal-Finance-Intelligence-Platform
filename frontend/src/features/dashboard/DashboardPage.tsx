@@ -11,13 +11,10 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { PlanningSnapshot } from '@/features/planning/PlanningSnapshot';
 import { api, ApiResponse } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/utils';
-import { FinancialSummary, Transaction } from '@/types/finance';
+import { Transaction } from '@/types/finance';
+import { monthKey, overviewQuery } from './overviewQuery';
 import { SpendingBrief } from './SpendingBrief';
 import { SpendingTrend } from './SpendingTrend';
-
-function monthKey(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
 
 function monthDate(month: string, offset = 0) {
   const [year = new Date().getFullYear(), number = 1] = month.split('-').map(Number);
@@ -39,13 +36,7 @@ export function DashboardPage() {
   const { user } = useAuth();
   const currentMonth = monthKey(new Date());
   const [month, setMonth] = useState(currentMonth);
-  const summary = useQuery({
-    queryKey: ['dashboard-summary', month, user?.id],
-    queryFn: async ({ signal }) => {
-      const response = await api.get<ApiResponse<FinancialSummary>>('/dashboard/summary', { params: { month }, signal });
-      return response.data.data;
-    },
-  });
+  const summary = useQuery(overviewQuery(month, user?.id));
   const recent = useQuery({
     queryKey: ['recent-transactions', user?.id],
     queryFn: async ({ signal }) => {
@@ -94,6 +85,7 @@ export function DashboardPage() {
             </div>
           </div>
         </div>
+        {summary.isPending && <p role="status" className="text-sm text-slate-600">Loading your balances and monthly activity…</p>}
         {summary.isError && <p role="alert" className="dashboard-error">Couldn’t load your overview. <button type="button" onClick={() => void summary.refetch()}>Retry</button></p>}
         <dl className="metric-grid" aria-busy={summary.isPending}>
           {metricDefinitions.map(({ label, key, icon: Icon, tone, detail }) => {

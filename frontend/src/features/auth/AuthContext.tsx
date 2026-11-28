@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { monthKey, overviewQuery } from '@/features/dashboard/overviewQuery';
 import { isAxiosError } from 'axios';
 import { loadDashboard } from '@/app/loadDashboard';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
@@ -17,6 +19,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
       const cached = window.localStorage.getItem('user');
@@ -86,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user', JSON.stringify(authUser));
+    if (authUser.id) void queryClient.prefetchQuery(overviewQuery(monthKey(new Date()), authUser.id));
     setUser(authUser);
   };
 
