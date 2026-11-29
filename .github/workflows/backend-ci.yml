@@ -15,6 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Render backend build scope
+        run: ruby .github/scripts/check-render-backend.rb
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
