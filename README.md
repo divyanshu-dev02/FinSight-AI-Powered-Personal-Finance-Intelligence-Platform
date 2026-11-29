@@ -1,17 +1,18 @@
 # FinSight
 
-FinSight is a personal finance app for reviewing bank statements, tracking
-spending, planning budgets, and asking questions about your finances. Created
-and maintained independently by Divyanshu.
+FinSight is a personal finance workspace that turns bank statements into
+spending charts, budgets, and insights you can trace back to individual
+transactions. Created and maintained independently by Divyanshu.
 
 **[Launch FinSight](https://finsight-divyanshu.vercel.app/login)** ·
 [See features](#features) · [Run locally](#run-locally)
 
 ## Live demo
 
-Select **Auto-fill Demo Credentials**, then **Sign In** to explore the read-only
-workspace with sample data. On the dashboard, change the chart’s date range
-and select **View range transactions** to see the records behind the totals.
+1. Select **Auto-fill Demo Credentials**, then **Sign In** to open the
+   read-only workspace with sample data.
+2. On **Dashboard**, choose a date range in **Spending trend**.
+3. Select **View range transactions** to see the records behind the chart.
 
 [Create an account](https://finsight-divyanshu.vercel.app/register) to use your
 own workspace, or [open FinSight on Render](https://finsight-web-divyanshu.onrender.com/login).
@@ -19,17 +20,24 @@ Both sites share a backend that may take time to wake up after inactivity.
 
 ## Features
 
-- **Dashboard** with account balances, cash flow, and spending charts. Choose
-  a date range and open the transactions behind a chart.
-- **Transactions and statement imports** with filters, CSV export, and a
-  review step for CSV, Excel, and PDF imports. Review possible duplicates and
-  category suggestions before saving.
-- **Planning** with budgets, savings goals, recurring bills, and expected income.
-- **Spending brief and Copilot** for comparing periods, spotting potential
-  recurring charges, and asking questions about your records. Conversational
-  AI requires provider configuration and user consent.
-- **Light, Dark, and System themes** available from the **Color theme** menu.
-  The browser remembers the selection.
+| Area | What you can do |
+| --- | --- |
+| Dashboard | Review balances and cash flow. Inspect spending by date, category, or merchant. |
+| Transactions | Search and filter records, record account activity, and export CSV. |
+| Statement imports | Preview CSV, Excel, and PDF statements and review possible duplicates and category suggestions before saving. |
+| Planning | Set budgets and savings goals. Track recurring bills and expected income. |
+| Spending brief and Copilot | Compare periods, spot potential recurring charges, and ask questions about your records. Conversational AI requires provider configuration and user consent. |
+| Appearance | Choose Light, Dark, or System. Your browser remembers the selection. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    V["Vercel frontend"] --> API["Spring Boot API · Render"]
+    R["Render frontend"] --> API
+    API --> DB[("PostgreSQL")]
+    API -.-> AI["Optional AI provider"]
+```
 
 ## Run locally
 
