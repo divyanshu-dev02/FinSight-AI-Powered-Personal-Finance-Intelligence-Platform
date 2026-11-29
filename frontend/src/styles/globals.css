@@ -3,18 +3,61 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-gray-50 text-gray-900;
-  }
-}
-
-
-@layer base {
   :root {
     font-family: "Inter", "Aptos", system-ui, sans-serif;
-    color: #17243d;
-    background: #f3f6fb;
+    @apply bg-canvas text-heading;
     font-synthesis: none;
+    --chart-blue: #1d4ed8;
+    --chart-cyan: #0e7490;
+    --chart-violet: #6d28d9;
+    --chart-teal: #0f766e;
+    --chart-amber: #b45309;
+    --chart-other: #cbd5e1;
+  }
+
+  :root[data-theme="dark"] {
+    --canvas: 15 23 42;
+    --surface: 23 34 54;
+    --surface-muted: 29 42 64;
+    --surface-hover: 37 52 77;
+    --border: 54 70 97;
+    --border-strong: 83 102 132;
+    --text-primary: 241 245 249;
+    --text-secondary: 203 213 225;
+    --text-muted: 160 175 196;
+    --surface-blue: 29 51 87;
+    --surface-indigo: 38 46 86;
+    --surface-amber: 67 47 26;
+    --surface-orange: 66 45 31;
+    --surface-emerald: 23 55 50;
+    --surface-red: 68 36 49;
+    --surface-rose: 68 36 54;
+    --surface-purple: 52 39 78;
+    --surface-violet: 48 39 82;
+    --border-blue: 67 102 153;
+    --border-indigo: 82 92 150;
+    --border-amber: 133 99 58;
+    --border-orange: 136 91 58;
+    --border-emerald: 51 110 93;
+    --border-red: 139 75 93;
+    --border-rose: 140 75 101;
+    --border-purple: 106 80 149;
+    --border-violet: 102 81 151;
+    --text-blue: 157 196 255;
+    --text-indigo: 181 190 255;
+    --text-amber: 255 207 121;
+    --text-orange: 255 192 142;
+    --text-emerald: 110 231 183;
+    --text-red: 255 166 180;
+    --text-rose: 255 163 186;
+    --text-purple: 216 180 254;
+    --text-violet: 203 185 255;
+    --chart-blue: #6b9bff;
+    --chart-cyan: #3fc4e6;
+    --chart-violet: #c09aff;
+    --chart-teal: #48cfbb;
+    --chart-amber: #f4b767;
+    --chart-other: #64748b;
   }
 
   body { @apply bg-transparent text-slate-900; }
@@ -22,19 +65,23 @@
 }
 
 @layer components {
+  .theme-select { @apply inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white pl-2 text-sm font-medium text-slate-700; }
+  .theme-select select { @apply min-h-10 cursor-pointer rounded-lg bg-transparent pr-1 text-inherit; }
+  .auth-toolbar { @apply flex items-center justify-between gap-2 md:justify-end; }
+  .theme-select option { @apply bg-white text-slate-900; }
   .brand { @apply inline-flex items-center gap-3 text-[1.35rem] font-bold tracking-tight; }
   .brand-mark { @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white; }
 
-  .workspace { @apply min-h-screen bg-[#f3f6fb] lg:grid lg:grid-cols-[232px_minmax(0,1fr)]; }
+  .workspace { @apply min-h-screen bg-canvas lg:grid lg:grid-cols-[232px_minmax(0,1fr)]; }
   .workspace-sidebar { @apply fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-0 lg:bg-[#101d35] lg:text-white; padding-bottom: env(safe-area-inset-bottom); }
   .sidebar-brand { @apply hidden px-6 pb-10 pt-7 lg:block; }
   .workspace-nav { @apply mx-auto grid max-w-xl grid-cols-5 gap-1 px-2 py-1.5 lg:mx-0 lg:block lg:max-w-none lg:space-y-2 lg:px-4 lg:py-0; }
-  .workspace-nav-link { @apply relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[clamp(0.625rem,2.65vw,0.75rem)] font-semibold text-slate-600 transition-colors hover:bg-slate-100 lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm lg:text-slate-300 lg:hover:bg-white/10 lg:hover:text-white; }
+  .workspace-nav-link { @apply relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[clamp(0.625rem,2.65vw,0.75rem)] font-semibold text-slate-600 transition-colors hover:bg-slate-100 lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm lg:text-slate-300 lg:hover:bg-[#fff]/10 lg:hover:text-white; }
   .workspace-nav-link[aria-current="page"] { @apply bg-blue-50 text-blue-700 lg:bg-[#21375c] lg:text-white; }
   .workspace-nav-link[aria-current="page"]::before { content: ""; @apply absolute inset-y-3 left-0 hidden w-[3px] rounded-r-full bg-blue-400 lg:block; }
-  .sidebar-profile { @apply mx-4 mb-5 mt-auto hidden items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-2 text-sm font-semibold text-white lg:flex; }
+  .sidebar-profile { @apply mx-4 mb-5 mt-auto hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#fff]/5 p-2 text-sm font-semibold text-white lg:flex; }
   .profile-avatar { @apply grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-100 text-[11px] font-bold uppercase text-blue-800; }
-  .sidebar-logout { @apply ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white; }
+  .sidebar-logout { @apply ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-[#fff]/10 hover:text-white; }
   .workspace-main { @apply min-w-0; }
   .workspace-header { @apply flex min-h-[68px] items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-4 sm:px-7 lg:px-9; }
   .workspace-breadcrumb { @apply hidden items-center gap-3 text-sm text-slate-500 lg:flex; }
@@ -46,7 +93,7 @@
   .workspace-content { @apply mx-auto max-w-[1540px] p-4 sm:p-7 lg:px-9 lg:py-8; padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
   @media (min-width: 1024px) { .workspace-content { padding-bottom: 2rem; } }
 
-  .page-title { @apply text-2xl font-bold tracking-tight text-[#17243d] sm:text-3xl; }
+  .page-title { @apply text-2xl font-bold tracking-tight text-heading sm:text-3xl; }
   .dashboard { @apply mx-auto max-w-7xl space-y-7; }
   .dashboard-hero { @apply relative isolate overflow-hidden rounded-[1.5rem] bg-[#173e9f] px-5 py-7 text-white sm:px-8 sm:py-9; background-image: linear-gradient(115deg, #17347d 6%, #2759d5 95%); }
   .hero-content { @apply relative z-10 max-w-xl; }
@@ -55,20 +102,20 @@
   .hero-actions { @apply mt-6 flex flex-wrap gap-2.5; }
   .hero-actions a { @apply inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-[0.82rem] font-semibold transition-colors; }
   .hero-primary { @apply bg-white text-blue-800 hover:bg-blue-50; }
-  .hero-secondary { @apply border border-white/35 text-white hover:bg-white/10; }
+  .hero-secondary { @apply border border-white/35 text-white hover:bg-[#fff]/10; }
   .hero-art { @apply pointer-events-none absolute inset-y-0 right-0 hidden w-64 sm:block xl:w-96; }
   .hero-orbit { @apply absolute rounded-full border border-blue-200/25; top: 50%; left: 59%; transform: translate(-50%, -50%); }
   .hero-orbit-outer { width: 365px; aspect-ratio: 1; }
   .hero-orbit-inner { width: 275px; aspect-ratio: 1; background: linear-gradient(150deg, #a3baff15, #e4eeff04); }
   .hero-tiles { @apply absolute inset-0 flex items-center justify-center gap-2.5; transform: rotate(-12deg); }
-  .hero-tiles span { @apply grid h-12 w-12 place-items-center rounded-2xl border border-white/25 bg-white/10 text-blue-100 xl:h-16 xl:w-16; }
-  .hero-tiles span:nth-child(2) { @apply -translate-y-7 bg-white/20; }
+  .hero-tiles span { @apply grid h-12 w-12 place-items-center rounded-2xl border border-white/25 bg-[#fff]/10 text-blue-100 xl:h-16 xl:w-16; }
+  .hero-tiles span:nth-child(2) { @apply -translate-y-7 bg-[#fff]/20; }
   .hero-tiles span:nth-child(3) { @apply -translate-y-14; }
   @media (max-width: 850px) { .hero-art { opacity: .42; } }
 
   .overview { @apply space-y-4; }
   .dashboard-section-heading { @apply flex flex-wrap items-end justify-between gap-3; }
-  .dashboard-section-heading h2 { @apply text-xl font-bold tracking-tight text-[#17243d] sm:text-2xl; }
+  .dashboard-section-heading h2 { @apply text-xl font-bold tracking-tight text-heading sm:text-2xl; }
   .dashboard-section-heading p, .panel-heading p { @apply mt-1 text-sm leading-snug text-slate-600; }
   .month-tools { @apply flex flex-wrap items-center gap-3; }
   .month-picker { @apply flex items-center rounded-xl border border-slate-200 bg-white px-1 text-sm font-semibold text-slate-700; }
@@ -89,17 +136,17 @@
   .metric-green { @apply bg-emerald-50 text-emerald-700; }
   .metric-orange { @apply bg-orange-50 text-orange-700; }
   .metric-purple { @apply bg-violet-50 text-violet-700; }
-  .metric-value { @apply mt-3 text-[clamp(0.95rem,3vw,1.65rem)] font-bold leading-tight tracking-tight text-[#17243d] tabular-nums; overflow-wrap: anywhere; }
+  .metric-value { @apply mt-3 text-[clamp(0.95rem,3vw,1.65rem)] font-bold leading-tight tracking-tight text-heading tabular-nums; overflow-wrap: anywhere; }
   .metric-detail { @apply mt-1.5 text-xs leading-snug text-slate-600; }
   .dashboard-panel { @apply p-4 sm:p-5; }
   .panel-heading { @apply flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-4; }
-  .panel-heading h2 { @apply text-base font-bold tracking-tight text-[#17243d] sm:text-lg; }
+  .panel-heading h2 { @apply text-base font-bold tracking-tight text-heading sm:text-lg; }
   .panel-link { @apply inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline; }
   .panel-empty { @apply py-4 text-sm text-slate-600; }
   .recent-list { @apply divide-y divide-slate-100; }
   .recent-list li { @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 py-3 sm:gap-3; }
   .recent-list strong, .recent-list small { @apply block; overflow-wrap: anywhere; }
-  .recent-list strong { @apply text-sm font-semibold text-[#17243d]; }
+  .recent-list strong { @apply text-sm font-semibold text-heading; }
   .recent-list small { @apply mt-0.5 text-xs text-slate-600; }
   .transaction-amount { @apply inline-block text-right text-xs font-semibold tabular-nums sm:text-sm; }
   .amount-positive { @apply text-emerald-700; }
@@ -118,7 +165,7 @@
   .auth-panel li { @apply flex items-center gap-3; }
   .auth-form-area { @apply grid place-items-center px-5 py-9 sm:px-10; }
   .auth-form { @apply w-full max-w-md space-y-5; }
-  .auth-mobile-brand { @apply mb-7 md:hidden; }
-  .auth-form h1 { @apply text-3xl font-bold tracking-tight text-[#17243d] sm:text-4xl; }
+  .auth-mobile-brand { @apply md:hidden; }
+  .auth-form h1 { @apply text-3xl font-bold tracking-tight text-heading sm:text-4xl; }
   .auth-form .auth-description { @apply mt-1 pb-2 text-sm text-slate-600; }
 }

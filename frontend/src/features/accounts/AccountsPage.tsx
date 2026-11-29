@@ -170,11 +170,11 @@ export function AccountsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-4 text-xs">
-          <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
+          <div className="bg-[#fff]/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
             <p className="text-blue-200 text-[11px]">Liquid Assets</p>
             <p className="text-base font-bold text-emerald-300">+{formatCurrency(totalAssets, 'INR')}</p>
           </div>
-          <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
+          <div className="bg-[#fff]/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
             <p className="text-blue-200 text-[11px]">Outstanding Loans</p>
             <p className="text-base font-bold text-red-300">-{formatCurrency(totalLoans, 'INR')}</p>
           </div>

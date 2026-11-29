@@ -1,9 +1,57 @@
 import type { Config } from 'tailwindcss';
+import colors from 'tailwindcss/colors';
+
+const tone = (token: string, light: string) => {
+  const channels = light.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(' ');
+  return `rgb(var(--${token}, ${channels}) / <alpha-value>)`;
+};
+
+const neutral = {
+  50: 'surface-muted', 100: 'surface-hover', 200: 'border', 300: 'border-strong',
+} as const;
+const neutralText = {
+  400: 'text-muted', 500: 'text-muted', 600: 'text-secondary', 700: 'text-secondary',
+  800: 'text-primary', 900: 'text-primary',
+} as const;
+const accents = {
+  blue: colors.blue, indigo: colors.indigo, amber: colors.amber, orange: colors.orange,
+  emerald: colors.emerald, red: colors.red, rose: colors.rose, purple: colors.purple,
+  violet: colors.violet,
+};
+
+function themedShades<Shade extends number>(
+  palette: Record<string, Record<Shade, string>>, shades: readonly Shade[], token: (name: string, shade: Shade) => string,
+) {
+  return Object.fromEntries(Object.entries(palette).map(([name, values]) => [
+    name, Object.fromEntries(shades.map(shade => [shade, tone(token(name, shade), values[shade])])),
+  ]));
+}
+
+const neutralPalette = { slate: colors.slate, gray: colors.gray };
+const surface = tone('surface', colors.white);
+const borders = {
+  ...themedShades(neutralPalette, [100, 200, 300], (_, shade) => neutral[shade]),
+  ...themedShades(accents, [100, 200, 300], name => `border-${name}`),
+};
 
 const config: Config = {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      backgroundColor: {
+        white: surface,
+        canvas: tone('canvas', '#f3f6fb'),
+        ...themedShades(neutralPalette, [50, 100, 200, 300], (_, shade) => neutral[shade]),
+        ...themedShades(accents, [50, 100, 200], name => `surface-${name}`),
+      },
+      textColor: {
+        heading: tone('text-primary', '#17243d'),
+        ...themedShades(neutralPalette, [400, 500, 600, 700, 800, 900], (_, shade) => neutralText[shade]),
+        ...themedShades(accents, [500, 600, 700, 800, 900], name => `text-${name}`),
+      },
+      borderColor: borders,
+      divideColor: borders,
+      ringOffsetColor: { DEFAULT: surface, white: surface },
       colors: {
         primary: {
           50: '#eff6ff',

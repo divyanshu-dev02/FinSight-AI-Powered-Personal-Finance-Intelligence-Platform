@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { ArrowLeftRight, CalendarDays, LayoutDashboard, LogOut, Sparkles, Wallet } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ThemeSelect } from '@/components/ThemeSelect';
 import { Brand } from '@/components/Brand';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -47,7 +48,7 @@ export function AppLayout() {
         <header className="workspace-header">
           <Link to="/dashboard" className="mobile-brand" aria-label="FinSight dashboard"><Brand /></Link>
           <span className="workspace-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activePage}</strong></span>
-          <div className="workspace-user">
+          <div className="workspace-user"><ThemeSelect />
             <span className="profile-avatar" aria-hidden="true">{initials}</span>
             <span className="hidden max-w-40 truncate sm:inline">{user?.displayName}</span>
             <button type="button" aria-label="Sign out" title="Sign out" className="mobile-logout" onClick={() => void logout()}>

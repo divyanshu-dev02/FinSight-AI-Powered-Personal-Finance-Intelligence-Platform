@@ -6,8 +6,8 @@ export type SpendingMerchant = { name: string; currency: string; amount: number 
 export type SpendingCategory = SpendingMerchant & { categoryId?: string };
 
 const percentage = new Intl.NumberFormat('en-IN', { style: 'percent', maximumFractionDigits: 1 });
-const colors = ['#1d4ed8', '#0e7490', '#6d28d9', '#0f766e', '#b45309'];
-const remainder = '#cbd5e1';
+const colors = ['blue', 'cyan', 'violet', 'teal', 'amber'].map(color => `var(--chart-${color})`);
+const remainder = 'var(--chart-other)';
 
 export function SpendingMix({ categories, merchants, total, formatter, filters }: {
   categories: SpendingCategory[];
