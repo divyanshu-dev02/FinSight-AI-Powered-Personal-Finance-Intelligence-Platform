@@ -4,14 +4,18 @@ FinSight is a personal finance app for reviewing bank statements, tracking
 spending, planning budgets, and asking questions about your finances. Created
 and maintained independently by Divyanshu.
 
+**[Launch FinSight](https://finsight-divyanshu.vercel.app/login)** ·
+[See features](#features) · [Run locally](#run-locally)
+
 ## Live demo
 
-[Open FinSight on Vercel](https://finsight-divyanshu.vercel.app/login) · [Open on Render](https://finsight-web-divyanshu.onrender.com/login)
-
 Select **Auto-fill Demo Credentials**, then **Sign In** to explore the read-only
-workspace with sample data. [Create an account](https://finsight-divyanshu.vercel.app/register)
-to use your own workspace. Both links use the same backend, which may take time
-to wake up after inactivity.
+workspace with sample data. On the dashboard, change the chart’s date range
+and select **View range transactions** to see the records behind the totals.
+
+[Create an account](https://finsight-divyanshu.vercel.app/register) to use your
+own workspace, or [open FinSight on Render](https://finsight-web-divyanshu.onrender.com/login).
+Both sites share a backend that may take time to wake up after inactivity.
 
 ## Features
 
@@ -54,12 +58,20 @@ make frontend-install
 make frontend-dev
 ```
 
-Open the [local app](http://localhost:5173). To enable the local demo, set
+Open the [local app](http://localhost:5173).
+
+<details>
+<summary>Load local demo data</summary>
+
+Set
 `DEMO_LOGIN_ENABLED=true` and a private `DEMO_PASSWORD` of 16–72 UTF-8 bytes
 in `.env.local`. Restart the backend and run `make demo-seed` after migrations
 finish.
 
-### Optional Copilot setup
+</details>
+
+<details>
+<summary>Configure Copilot</summary>
 
 Set one provider in the backend environment or in the ignored `.env.copilot`
 file for local development, then restart the backend.
@@ -69,7 +81,10 @@ file for local development, then restart the backend.
 | Groq | `COPILOT_PROVIDER=groq`, `COPILOT_GROQ_API_KEY` |
 | OpenAI | `COPILOT_PROVIDER=openai`, `COPILOT_OPENAI_API_KEY`, `COPILOT_OPENAI_MODEL` |
 
-### Tests
+</details>
+
+<details>
+<summary>Run tests</summary>
 
 ```sh
 make backend-test
@@ -77,3 +92,5 @@ npm --prefix frontend run test:run
 ```
 
 The backend integration tests use Docker to start an isolated PostgreSQL instance.
+
+</details>
