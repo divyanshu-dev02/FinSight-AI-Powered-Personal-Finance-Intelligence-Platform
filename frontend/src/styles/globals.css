@@ -4,15 +4,15 @@
 
 @layer base {
   :root {
-    font-family: "Inter", "Aptos", system-ui, sans-serif;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     @apply bg-canvas text-heading;
     font-synthesis: none;
     --chart-blue: #1d4ed8;
-    --chart-cyan: #0e7490;
+    --chart-cyan: #036d83;
     --chart-violet: #6d28d9;
-    --chart-teal: #0f766e;
-    --chart-amber: #b45309;
-    --chart-other: #cbd5e1;
+    --chart-teal: #08734f;
+    --chart-amber: #aa4f08;
+    --chart-other: #64748b;
   }
 
   :root[data-theme="dark"] {
@@ -61,6 +61,7 @@
   }
 
   body { @apply bg-transparent text-slate-900; }
+  input::placeholder, textarea::placeholder { @apply text-gray-500 opacity-100; }
   :focus-visible { outline: 2px solid #3164e8; outline-offset: 3px; }
 }
 
@@ -73,12 +74,24 @@
   .brand-mark { @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white; }
 
   .workspace { @apply min-h-screen bg-canvas lg:grid lg:grid-cols-[232px_minmax(0,1fr)]; }
-  .workspace-sidebar { @apply fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-0 lg:bg-[#101d35] lg:text-white; padding-bottom: env(safe-area-inset-bottom); }
+  .workspace-sidebar {
+    @apply fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-0 lg:bg-[#101d35] lg:text-white;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
   .sidebar-brand { @apply hidden px-6 pb-10 pt-7 lg:block; }
   .workspace-nav { @apply mx-auto grid max-w-xl grid-cols-5 gap-1 px-2 py-1.5 lg:mx-0 lg:block lg:max-w-none lg:space-y-2 lg:px-4 lg:py-0; }
-  .workspace-nav-link { @apply relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[clamp(0.625rem,2.65vw,0.75rem)] font-semibold text-slate-600 transition-colors hover:bg-slate-100 lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm lg:text-slate-300 lg:hover:bg-[#fff]/10 lg:hover:text-white; }
+  .workspace-nav-link { @apply relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[clamp(0.625rem,2.65vw,0.75rem)] font-semibold text-slate-600 hover:bg-slate-100 lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-sm lg:text-slate-300 lg:hover:bg-[#fff]/10 lg:hover:text-white; }
   .workspace-nav-link[aria-current="page"] { @apply bg-blue-50 text-blue-700 lg:bg-[#21375c] lg:text-white; }
   .workspace-nav-link[aria-current="page"]::before { content: ""; @apply absolute inset-y-3 left-0 hidden w-[3px] rounded-r-full bg-blue-400 lg:block; }
+  @media (max-width: 1023px) {
+    .workspace-sidebar { box-shadow: 0 -4px 20px rgb(15 23 42 / .12); }
+    .workspace-nav { @apply gap-0.5 px-1.5 py-2; }
+    .workspace-nav-link { @apply min-h-[3.15rem] gap-0.5 rounded-lg text-slate-700; line-height: 1.15; }
+    .workspace-nav-link[aria-current="page"] { @apply bg-blue-50 text-blue-800; }
+  }
+  @media (max-width: 359px) {
+    .workspace-nav { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(4.5rem, 1.2fr) repeat(2, minmax(0, 1fr)); }
+  }
   .sidebar-profile { @apply mx-4 mb-5 mt-auto hidden items-center gap-2.5 rounded-xl border border-white/10 bg-[#fff]/5 p-2 text-sm font-semibold text-white lg:flex; }
   .profile-avatar { @apply grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-100 text-[11px] font-bold uppercase text-blue-800; }
   .sidebar-logout { @apply ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-[#fff]/10 hover:text-white; }

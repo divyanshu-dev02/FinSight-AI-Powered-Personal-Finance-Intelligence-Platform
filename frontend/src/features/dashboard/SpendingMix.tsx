@@ -28,14 +28,18 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
     : merchants.map(merchant => ({
         ...merchant, key: merchant.name, color: colors[0], filter: { merchant: merchant.name },
       }));
-  let offset = 0;
-  const ring = topCategories.map(({ amount }, index) => {
-    const start = offset;
-    offset = Math.min(100, offset + amount / total * 100);
-    return `${colors[index]} ${start}% ${offset}%`;
-  });
   const hasOther = byCategory && categories.length > topCategories.length;
-  if (offset < 100) ring.push(`${remainder} ${offset}% 100%`);
+  const slices: string[] = [];
+  if (byCategory && total > 0) {
+    let offset = 0;
+    topCategories.forEach(({ amount }, index) => {
+      const end = Math.min(100, offset + amount / total * 100);
+      if (end <= offset) return;
+      slices.push(`${colors[index]} ${offset}% ${end}%`);
+      offset = end;
+    });
+    if (offset < 100) slices.push(`${remainder} ${offset}% 100%`);
+  }
 
   return (
     <section className="mt-6 border-t border-slate-200 pt-4" aria-labelledby="spending-mix-title">
@@ -58,17 +62,17 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
 
       {entries.length ? (
         <div className={`mt-4 grid min-w-0 gap-5 ${byCategory ? 'sm:grid-cols-[10rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)]' : ''}`}>
-          {byCategory && total > 0 && (
-            <div className="flex flex-col items-center gap-2 pt-1" aria-hidden="true">
-              <div className="grid aspect-square w-36 place-items-center rounded-full lg:w-44"
-                style={{ backgroundImage: `conic-gradient(${ring.join(', ')})` }}>
-                <div className="grid aspect-square w-[75%] place-content-center rounded-full bg-white text-center">
-                  <span className="text-xs text-slate-600">Total spent</span>
-                  <strong className="max-w-28 break-all px-1 text-sm tabular-nums text-slate-900">{formatter.format(total)}</strong>
+          {slices.length > 0 && (
+            <div className="flex min-w-0 flex-col items-center gap-3 pt-1">
+              <div className="grid aspect-square w-40 max-w-full place-items-center rounded-full"
+                style={{ backgroundImage: `conic-gradient(${slices.join(', ')})` }}>
+                <div className="grid aspect-square w-[78%] grid-cols-1 content-center rounded-full bg-white px-2 text-center leading-tight">
+                  <span className="text-xs font-medium text-slate-600">Total spent</span>
+                  <strong className="mt-1 text-sm font-bold tabular-nums text-slate-900 [overflow-wrap:anywhere]">{formatter.format(total)}</strong>
                 </div>
               </div>
               {hasOther && <span className="flex items-center gap-1.5 text-xs text-slate-600">
-                <span className="h-2 w-2 rounded-full bg-slate-300" /> Other categories
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: remainder }} aria-hidden="true" /> Other categories
               </span>}
             </div>
           )}
@@ -90,7 +94,7 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
                             </Link>
                           : <span className="break-words font-semibold text-slate-800">{entry.name}</span>}
                       </div>
-                      <span className="font-semibold tabular-nums text-slate-900">{formatter.format(entry.amount)} <span className="ml-1 text-xs font-medium text-slate-600">{percentage.format(share)}</span></span>
+                      <span className="font-semibold tabular-nums text-slate-900 [overflow-wrap:anywhere]">{formatter.format(entry.amount)} <span className="ml-1 text-xs font-medium text-slate-600">{percentage.format(share)}</span></span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                       <div className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300"

@@ -2,7 +2,9 @@ import type { Config } from 'tailwindcss';
 import colors from 'tailwindcss/colors';
 
 const tone = (token: string, light: string) => {
-  const channels = light.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(' ');
+  const hex = light.slice(1);
+  const fullHex = hex.length === 3 ? hex.replace(/./g, digit => digit.repeat(2)) : hex;
+  const channels = fullHex.match(/../g)!.map(channel => parseInt(channel, 16)).join(' ');
   return `rgb(var(--${token}, ${channels}) / <alpha-value>)`;
 };
 
@@ -46,8 +48,15 @@ const config: Config = {
       },
       textColor: {
         heading: tone('text-primary', '#17243d'),
-        ...themedShades(neutralPalette, [400, 500, 600, 700, 800, 900], (_, shade) => neutralText[shade]),
-        ...themedShades(accents, [500, 600, 700, 800, 900], name => `text-${name}`),
+        ...themedShades({
+          slate: { ...colors.slate, 400: '#53647a', 500: '#53647a' },
+          gray: { ...colors.gray, 400: '#535d6d', 500: '#535d6d' },
+        }, [400, 500, 600, 700, 800, 900], (_, shade) => neutralText[shade]),
+        ...themedShades({
+          ...accents,
+          amber: { ...colors.amber, 600: '#92400e' },
+          red: { ...colors.red, 600: '#b91c1c' },
+        }, [500, 600, 700, 800, 900], name => `text-${name}`),
       },
       borderColor: borders,
       divideColor: borders,

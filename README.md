@@ -4,10 +4,10 @@
 
 ### AI-Powered Personal Finance Intelligence Platform
 
-**[Open FinSight on Render](https://finsight-frontend-ue2k.onrender.com/login)**
+**[Open FinSight on Vercel](https://finsight-divyanshu.vercel.app/login)** · [Open on Render](https://finsight-web-divyanshu.onrender.com/login)
 
 Select **Auto-fill Demo Credentials**, then **Sign In** to explore the sample data.
-To start with your own workspace, [create an account](https://finsight-frontend-ue2k.onrender.com/register).
+To start with your own workspace, [create an account](https://finsight-divyanshu.vercel.app/register).
 
 [![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
@@ -25,6 +25,9 @@ To start with your own workspace, [create an account](https://finsight-frontend-
 ## Features
 
 - **Dashboard** — Account balances, cash flow, and spending by category.
+- **Appearance** — Choose Light, Dark, or System from **Color theme** on the
+  sign-in page or in the workspace header. FinSight remembers the setting in
+  your browser and applies it before rendering the page.
 - **Accounts and transactions** — Manage accounts, record transfers, and export transactions as CSV.
 - **Statement imports** — Review CSV, Excel, and PDF statements before saving.
   Check possible duplicates, accept or override category suggestions, and save
@@ -147,6 +150,10 @@ The Render Blueprint enables the `hosted-demo` profile and generates a private
 `DEMO_PASSWORD` for the backend. The hosted demo uses a separate seeded account
 with sample data. Visitors can explore the dashboard and ask Copilot questions.
 Changes to the shared demo ledger and settings are disabled.
+
+The Vercel and Render websites use the same Render backend and PostgreSQL
+database. Sign-in and data may take longer on the first visit after the free
+backend has been idle.
 
 Try asking Copilot, “Compare spending in Demo Everyday this month and last month.
 Which expenses explain the biggest difference?”
