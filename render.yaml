@@ -8,6 +8,9 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
+    buildFilter:
+      paths:
+        - backend/**
     plan: free
     healthCheckPath: /actuator/health
     envVars:

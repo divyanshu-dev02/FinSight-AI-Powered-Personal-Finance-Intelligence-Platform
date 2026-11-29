@@ -39,6 +39,10 @@ flowchart LR
     API -.-> AI["Optional AI provider"]
 ```
 
+The Render Blueprint reads `render.yaml` from `main`. Only changes under
+`backend/` trigger a Git-based automatic backend build. Blueprint configuration
+changes still sync separately.
+
 ## Run locally
 
 FinSight uses React, TypeScript, Vite, and Tailwind CSS on the frontend, and
