@@ -373,7 +373,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               <button
                 type="button"
                 onClick={handleReset}
-                className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                className="action-button action-secondary"
               >
                 Cancel
               </button>
@@ -381,7 +381,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 type="button"
                 disabled={!selectedFile || !selectedAccountId || previewMutation.isPending}
                 onClick={() => previewMutation.mutate()}
-                className="inline-flex items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition-all cursor-pointer"
+                className="action-button action-primary"
               >
                 {previewMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
                 Parse & Preview Statement
@@ -663,7 +663,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   type="button"
                   onClick={() => setStep('UPLOAD')}
                   disabled={confirmMutation.isPending}
-                  className="rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                  className="action-button action-secondary"
                 >
                   Back
                 </button>
@@ -671,7 +671,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   type="button"
                   disabled={confirmMutation.isPending || previewData.totalRows === previewData.errorRows}
                   onClick={() => confirmMutation.mutate()}
-                  className="inline-flex items-center rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition-all cursor-pointer"
+                  className="action-button action-primary"
                 >
                   {confirmMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
                   Confirm import
@@ -694,7 +694,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
             <div className="pt-4">
               <button
                 onClick={handleReset}
-                className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors cursor-pointer"
+                className="action-button action-primary"
               >
                 Return to Transactions
               </button>

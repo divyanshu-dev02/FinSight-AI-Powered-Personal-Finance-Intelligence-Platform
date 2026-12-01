@@ -150,7 +150,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting || demoPending}
-            className="flex w-full justify-center items-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 transition-all cursor-pointer"
+            className="action-button action-primary w-full"
           >
             {isSubmitting || demoPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
             Sign In

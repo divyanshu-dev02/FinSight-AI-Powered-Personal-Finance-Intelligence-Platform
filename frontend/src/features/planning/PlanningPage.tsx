@@ -10,7 +10,7 @@ import {
 } from './planning';
 
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
-const action = 'rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50';
+const action = 'action-button action-quiet';
 
 export function PlanningPage() {
   const { user } = useAuth();
@@ -265,7 +265,7 @@ function Editor({ title, resource, id, close, children, payload }: {
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">{children}</fieldset>
       {(write.error || remove.error) && <p role="alert" className="text-sm text-red-700">{planningError(write.error ?? remove.error)}</p>}
       <div className="flex flex-wrap gap-1">
-        <button type="submit" disabled={busy} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save</button>
+        <button type="submit" disabled={busy} className="action-button action-primary">Save</button>
         <button type="button" className={action} disabled={busy} onClick={close}>Cancel</button>
         {id && resource !== 'commitments' && (
           <button type="button" className="rounded-lg px-3 py-2 text-sm text-red-700" disabled={busy}

@@ -199,7 +199,7 @@ export function SpendingTrend({ month, currency, userId }: { month: string; curr
           <label className="grid gap-1 text-xs font-semibold text-slate-700">End date
             <input required type="date" name="end" className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" defaultValue={range.end} />
           </label>
-          <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Apply dates</button>
+          <button type="submit" className="action-button action-primary">Apply dates</button>
           {dateError && <p className="w-full text-xs text-rose-700" role="status">Choose dates in order, with a range of up to 366 days.</p>}
         </form>
       )}

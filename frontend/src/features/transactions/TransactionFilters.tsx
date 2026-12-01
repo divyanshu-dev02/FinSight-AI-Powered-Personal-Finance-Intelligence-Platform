@@ -85,8 +85,8 @@ export function TransactionFilters({ values, accounts, categories, spendingView,
         </div>
         {error && <p className="text-sm text-rose-700" role="alert">{error}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className="min-h-10 rounded-lg bg-blue-700 px-3.5 text-sm font-semibold text-white hover:bg-blue-800">Apply filters</button>
-          <button type="reset" className="min-h-10 px-2 text-sm font-semibold text-slate-700 hover:underline" onClick={() => {
+          <button type="submit" className="action-button action-primary">Apply filters</button>
+          <button type="reset" className="action-button action-quiet" onClick={() => {
             setError('');
             onClear();
           }}>Clear filters</button>
