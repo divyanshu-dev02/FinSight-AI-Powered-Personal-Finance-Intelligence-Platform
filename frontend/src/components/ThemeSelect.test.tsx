@@ -24,6 +24,8 @@ it('tracks system changes and preserves an explicit theme choice', () => {
   const select = screen.getByRole('combobox', { name: 'Color theme' });
   fireEvent.change(select, { target: { value: 'light' } });
   expect(localStorage.getItem('finsight-theme')).toBe('light');
+  expect(select).toHaveValue('light');
+  expect(select.closest('label')?.querySelector('.theme-select-label')).toHaveTextContent('Light');
   act(() => system.dispatchEvent(new Event('change')));
   expect(dataset.theme).toBe('light');
 

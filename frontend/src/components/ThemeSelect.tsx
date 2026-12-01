@@ -1,9 +1,10 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type ThemePreference = 'light' | 'dark' | 'system';
 const storageKey = 'finsight-theme';
 const systemThemeQuery = '(prefers-color-scheme: dark)';
+const themeLabels = { system: 'System', light: 'Light', dark: 'Dark' } as const;
 
 function normalizeTheme(value: string | null | undefined): ThemePreference {
   return value === 'dark' || value === 'light' ? value : 'system';
@@ -52,11 +53,11 @@ export function ThemeSelect() {
 
   return (
     <label className="theme-select">
-      <Icon aria-hidden="true" size={16} />
+      <span className="theme-select-icon" aria-hidden="true"><Icon size={15} /></span>
+      <span className="theme-select-label" aria-hidden="true">{themeLabels[preference]}</span>
+      <ChevronDown className="theme-select-chevron" aria-hidden="true" size={14} />
       <select aria-label="Color theme" value={preference} onChange={event => changeTheme(normalizeTheme(event.target.value))}>
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
+        {Object.entries(themeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
   );

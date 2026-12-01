@@ -27,7 +27,7 @@ Both sites share a backend that may take time to wake up after inactivity.
 | Statement imports | Preview CSV, Excel, and PDF statements and review possible duplicates and category suggestions before saving. |
 | Planning | Set budgets and savings goals. Track recurring bills and expected income. |
 | Spending brief and Copilot | Compare periods, spot potential recurring charges, and ask questions about your records. Conversational AI requires provider configuration and user consent. |
-| Appearance | Choose Light, Dark, or System. Your browser remembers the selection. |
+| Appearance | Choose Light, Dark, or System from the theme picker on the sign-in page or in the workspace header. The picker also works with the keyboard. |
 
 ## Architecture
 

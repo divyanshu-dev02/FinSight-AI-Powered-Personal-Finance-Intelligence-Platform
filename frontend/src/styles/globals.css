@@ -66,8 +66,26 @@
 }
 
 @layer components {
-  .theme-select { @apply inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white pl-2 text-sm font-medium text-slate-700; }
-  .theme-select select { @apply min-h-10 cursor-pointer rounded-lg bg-transparent pr-1 text-inherit; }
+  .action-button {
+    @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-transparent px-3.5 py-2 text-sm font-semibold leading-tight motion-safe:transition-colors;
+  }
+  .action-button:disabled, .action-button[aria-disabled="true"] { @apply cursor-not-allowed opacity-55; }
+  .action-primary { @apply border-blue-700 bg-blue-700 text-white; }
+  .action-primary:not(:disabled):hover { @apply border-blue-800 bg-blue-800; }
+  .action-secondary { @apply border-slate-300 bg-white text-slate-800; }
+  .action-secondary:not(:disabled):hover { @apply bg-slate-100; }
+  .action-quiet { @apply text-blue-700; }
+  .action-quiet:not(:disabled):hover { @apply bg-blue-50; }
+
+  .theme-select {
+    @apply relative inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-slate-300 bg-slate-50 py-1 pl-1.5 pr-2.5 text-sm font-semibold text-slate-800 motion-safe:transition-colors;
+  }
+  .theme-select:hover { @apply bg-slate-100; }
+  .theme-select:has(select:focus-visible) { outline: 2px solid #3164e8; outline-offset: 3px; }
+  .theme-select-icon { @apply grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white text-blue-700; }
+  .theme-select-chevron { @apply shrink-0 text-slate-600; }
+  .theme-select select { @apply absolute inset-0 h-full w-full cursor-pointer opacity-0; }
+  @media (max-width: 359px) { .workspace-header .theme-select-label { @apply sr-only; } }
   .auth-toolbar { @apply flex items-center justify-between gap-2 md:justify-end; }
   .theme-select option { @apply bg-white text-slate-900; }
   .brand { @apply inline-flex items-center gap-3 text-[1.35rem] font-bold tracking-tight; }

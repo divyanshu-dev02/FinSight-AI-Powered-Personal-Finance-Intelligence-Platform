@@ -151,7 +151,7 @@ export function AccountsPage() {
             setErrorMessage(null);
             setIsModalOpen(true);
           }}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 transition-all cursor-pointer"
+          className="action-button action-primary"
         >
           <span>+</span>
           <span>Add Account</span>
@@ -329,7 +329,7 @@ export function AccountsPage() {
               <div className="mt-6">
                 <button
                   onClick={() => setIsModalOpen(true)}
-                  className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-700"
+                  className="action-button action-primary"
                 >
                   + Create Account
                 </button>
@@ -435,14 +435,14 @@ export function AccountsPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="action-button action-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || createMutation.isPending}
-                  className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+                  className="action-button action-primary"
                 >
                   {createMutation.isPending ? <LoadingSpinner size="sm" className="mr-2" /> : null}
                   Save Account

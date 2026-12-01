@@ -282,7 +282,7 @@ export function TransactionsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <details ref={addMenu} className="relative">
-            <summary className="flex min-h-9 list-none cursor-pointer items-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800 [&::-webkit-details-marker]:hidden">
+            <summary className="action-button action-primary list-none [&::-webkit-details-marker]:hidden">
               <Plus size={16} aria-hidden="true" /> Add Transaction <ChevronDown size={14} aria-hidden="true" />
             </summary>
             <div className="absolute left-0 z-20 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
@@ -306,14 +306,14 @@ export function TransactionsPage() {
           </details>
 
           <button type="button" disabled={isExporting} onClick={handleExportCsv} title="Download all transactions"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            className="action-button action-secondary">
             <Download size={16} aria-hidden="true" />{isExporting ? 'Exporting…' : 'Export CSV'}
           </button>
 
           {/* Import Statement */}
           <button
             onClick={() => setIsImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs font-semibold text-blue-700 shadow-xs hover:bg-blue-100 transition-all cursor-pointer"
+            className="action-button action-secondary"
           >
             <Upload size={16} aria-hidden="true" />
             <span>Import Statement</span>
@@ -469,13 +469,13 @@ export function TransactionsPage() {
           <div className="mt-6 flex justify-center gap-3">
             <button
               onClick={() => setIsImportModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50"
+              className="action-button action-secondary"
             >
               📥 Import Statement
             </button>
             <button
               onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-700"
+              className="action-button action-primary"
             >
               + Record Transaction
             </button>
@@ -616,14 +616,14 @@ export function TransactionsPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="action-button action-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || createMutation.isPending}
-                  className="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+                  className="action-button action-primary"
                 >
                   {createMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
                   Save Transaction
@@ -739,14 +739,14 @@ export function TransactionsPage() {
                 <button
                   type="button"
                   onClick={() => setIsTransferModalOpen(false)}
-                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="action-button action-secondary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingTransfer || transferMutation.isPending}
-                  className="inline-flex items-center rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                  className="action-button action-primary"
                 >
                   {transferMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
                   Save transfer record

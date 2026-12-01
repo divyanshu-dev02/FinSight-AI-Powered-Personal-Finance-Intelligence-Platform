@@ -151,7 +151,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
             )}
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             <button type="submit" disabled={!consent || !input.trim() || !!pending || !!retryAt}
-              className="w-fit rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              className="action-button action-primary w-fit">
               {pending ? 'Checking…' : 'Send'}
             </button>
           </form>
