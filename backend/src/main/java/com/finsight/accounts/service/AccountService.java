@@ -35,8 +35,9 @@ public class AccountService {
                 ? accountRepository.findByUserOrderByCreatedAtDesc(user)
                 : accountRepository.findByUserAndActiveTrueOrderByCreatedAtDesc(user);
 
+        var balances = calculationService.calculateAccountBalances(accounts);
         return accounts.stream()
-                .map(acc -> AccountResponse.fromEntity(acc, calculationService.calculateAccountBalance(acc)))
+                .map(acc -> AccountResponse.fromEntity(acc, balances.get(acc.getId())))
                 .toList();
     }
 

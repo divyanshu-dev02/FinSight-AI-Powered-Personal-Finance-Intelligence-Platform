@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finsight.analytics.service.SpendingPeriods;
 import com.finsight.identity.entity.User;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -48,6 +47,9 @@ class CopilotAgent {
             current balances from past transactions or call a scheduled commitment a posted transaction.
             For spending comparisons, prefer compare_transactions with both exact ranges and the relevant filters.
             Use analyze_transactions for totals; individual transaction search cannot establish a total.
+            Set delivery to DIRECT only when one ungrouped spending or income total or comparison fully answers the question.
+            FinSight will show the exact facts immediately. Set CONTEXT for advice, explanations, grouping, currency-specific requests, requests for
+            individual transactions, or questions that need multiple tools. Ask for clarification if a filter is ambiguous.
             Ask a short clarifying question when necessary. For a personal finance-data answer, select the relevant
             fact IDs returned by the tools. Write the IDs in the answer as {{F1}}, {{F2}}, and so on. FinSight
             replaces these markers with complete verified statements. Select facts in useful reading order.
@@ -63,15 +65,17 @@ class CopilotAgent {
 
     private final CopilotModel model;
     private final CopilotTools tools;
+    private final LedgerAnswers ledgerAnswers;
     private final ObjectMapper json;
     private final Set<UUID> active = ConcurrentHashMap.newKeySet();
     private final Semaphore capacity = new Semaphore(12);
     private final Map<UUID, RateWindow> requestWindows = new HashMap<>();
 
-    CopilotAgent(CopilotModel model, CopilotTools tools, ObjectMapper json) {
+    CopilotAgent(CopilotModel model, CopilotTools tools, ObjectMapper json, LedgerAnswers ledgerAnswers) {
         this.model = model;
         this.tools = tools;
         this.json = json;
+        this.ledgerAnswers = ledgerAnswers;
     }
 
     boolean isAvailable() {
@@ -84,6 +88,12 @@ class CopilotAgent {
     }
 
     Answer answer(User user, Request request) {
+        var verified = ledgerAnswers.answer(user, request, LocalDate.now(ZoneId.of(user.getTimeZone())));
+        if (verified.isPresent()) return verified.get();
+        if (!request.consent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Try a supported spending question, or enable provider consent if AI chat is available.");
+        }
         String provider = providerName();
         if (!provider.equals(Objects.requireNonNullElse(request.provider(), "OpenAI"))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The chat provider changed. Refresh and accept the updated consent.");
@@ -156,7 +166,12 @@ class CopilotAgent {
                 if (callId.isBlank() || callId.length() > 128 || args.length() > 2_000) {
                     throw incomplete();
                 }
-                Object toolOutput = tools.run(call.path("name").asText(), args, user, citations);
+                String tool = call.path("name").asText();
+                Object toolOutput = tools.run(tool, args, user, citations);
+                if (round == 0 && calls.size() == 1 && tools.requestsDirectAnswer(tool, args)) {
+                    var facts = citations.directFacts();
+                    if (!facts.isEmpty()) return renderFacts(facts, citations);
+                }
                 input.add(Map.of("type", "function_call_output", "call_id", callId, "output", encode(toolOutput)));
                 used++;
             }
@@ -185,27 +200,31 @@ class CopilotAgent {
                                   Request request, boolean usedTool) {
         var facts = citations.selectedFacts(reply);
         if (!facts.isEmpty()) {
-            Set<String> sources = new LinkedHashSet<>();
-            StringBuilder answer = new StringBuilder();
-            for (var fact : facts) {
-                if (answer.length() + fact.text().length() > CopilotReply.MAX_ANSWER_LENGTH - 200) {
-                    break;
-                }
-                if (!answer.isEmpty()) answer.append('\n');
-                answer.append("• ").append(fact.text());
-                sources.add(fact.source());
-            }
-            List<String> references = List.copyOf(sources);
-            String notes = String.join(" ", citations.notesFor(references));
-            if (!notes.isEmpty() && answer.length() + notes.length() + 2 <= CopilotReply.MAX_ANSWER_LENGTH) {
-                answer.append("\n\n").append(notes);
-            }
-            return new Answer(answer.toString(), citations.resolve(references));
+            return renderFacts(facts, citations);
         }
         if (usedTool || asksAboutPersonalData(request, reply)) {
             return new Answer("I couldn’t verify this from your FinSight data. Try specifying the account, category, or date range.", List.of());
         }
         return new Answer(reply.answer(), List.of());
+    }
+
+    private Answer renderFacts(List<CopilotTools.Fact> facts, CopilotTools.CitationBook citations) {
+        Set<String> sources = new LinkedHashSet<>();
+        StringBuilder answer = new StringBuilder();
+        for (var fact : facts) {
+            if (answer.length() + fact.text().length() > CopilotReply.MAX_ANSWER_LENGTH - 200) {
+                break;
+            }
+            if (!answer.isEmpty()) answer.append('\n');
+            answer.append("• ").append(fact.text());
+            sources.add(fact.source());
+        }
+        List<String> references = List.copyOf(sources);
+        String notes = String.join(" ", citations.notesFor(references));
+        if (!notes.isEmpty() && answer.length() + notes.length() + 2 <= CopilotReply.MAX_ANSWER_LENGTH) {
+            answer.append("\n\n").append(notes);
+        }
+        return new Answer(answer.toString(), citations.resolve(references));
     }
 
     private boolean asksAboutPersonalData(Request request, CopilotReply reply) {
@@ -254,7 +273,7 @@ class CopilotAgent {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Copilot could not complete this answer. Try a narrower question.");
     }
 
-    record Request(@NotBlank @Size(max = 1_800) String question, @AssertTrue boolean consent, YearMonth month,
+    record Request(@NotBlank @Size(max = 1_800) String question, boolean consent, YearMonth month,
                    boolean comparable, @Size(max = 20) String provider, @Size(max = 12) List<@NotNull @Valid Message> history) {}
 
     record Message(@NotBlank @jakarta.validation.constraints.Pattern(regexp = "user|assistant") String role,

@@ -50,6 +50,20 @@ public class FinancialCalculationService {
                 .setScale(4, RoundingMode.HALF_UP);
     }
 
+    public Map<UUID, BigDecimal> calculateAccountBalances(List<FinancialAccount> accounts) {
+        if (accounts.isEmpty()) return Map.of();
+
+        Map<UUID, BigDecimal> balanceDeltas = transactionRepository.sumAccountBalanceDeltas(
+                accounts.stream().map(FinancialAccount::getId).toList(), TransactionDirection.CREDIT)
+                .stream()
+                .collect(Collectors.toMap(TransactionRepository.AccountBalanceDelta::getAccountId,
+                        TransactionRepository.AccountBalanceDelta::getDelta));
+        return accounts.stream().collect(Collectors.toMap(FinancialAccount::getId,
+                account -> account.getOpeningBalance()
+                        .add(balanceDeltas.getOrDefault(account.getId(), BigDecimal.ZERO))
+                        .setScale(4, RoundingMode.HALF_UP)));
+    }
+
     /**
      * Calculates user monthly financial summary:
      * - Multi-currency normalization into user base currency
@@ -65,19 +79,12 @@ public class FinancialCalculationService {
 
         // 1. Calculate Net Worth, Total Assets & Total Liabilities (with multi-currency conversion)
         List<FinancialAccount> accounts = accountRepository.findByUserAndActiveTrueOrderByCreatedAtDesc(user);
-        Map<UUID, BigDecimal> balanceDeltas = accounts.isEmpty() ? Map.of()
-                : transactionRepository.sumAccountBalanceDeltas(
-                        accounts.stream().map(FinancialAccount::getId).toList(), TransactionDirection.CREDIT)
-                .stream()
-                .collect(Collectors.toMap(TransactionRepository.AccountBalanceDelta::getAccountId,
-                        TransactionRepository.AccountBalanceDelta::getDelta));
+        Map<UUID, BigDecimal> balances = calculateAccountBalances(accounts);
         BigDecimal totalAssets = BigDecimal.ZERO;
         BigDecimal totalLiabilities = BigDecimal.ZERO;
 
         for (FinancialAccount acc : accounts) {
-            BigDecimal nativeBalance = acc.getOpeningBalance()
-                    .add(balanceDeltas.getOrDefault(acc.getId(), BigDecimal.ZERO))
-                    .setScale(4, RoundingMode.HALF_UP);
+            BigDecimal nativeBalance = balances.get(acc.getId());
             BigDecimal convertedBalance = currencyConverter.convert(nativeBalance, acc.getCurrency(), baseCurrency);
 
             if (acc.getType() == AccountType.LOAN) {

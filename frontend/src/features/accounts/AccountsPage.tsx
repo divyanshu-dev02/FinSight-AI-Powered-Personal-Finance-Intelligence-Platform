@@ -1,3 +1,4 @@
+import { archivedInclusiveAccountsQuery } from './accountQueries';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -24,14 +25,7 @@ export function AccountsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Fetch all accounts including archived ones
-  const { data: allAccounts, isLoading } = useQuery({
-    queryKey: ['accounts', true],
-    queryFn: async () => {
-      const res = await api.get<ApiResponse<FinancialAccount[]>>('/accounts?includeArchived=true');
-      return res.data.data;
-    },
-  });
+  const { data: allAccounts, isLoading } = useQuery(archivedInclusiveAccountsQuery);
 
   const createMutation = useMutation({
     mutationFn: async (data: AccountFormData) => {

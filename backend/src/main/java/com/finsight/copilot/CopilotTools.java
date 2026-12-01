@@ -40,12 +40,12 @@ class CopilotTools {
     private static final List<Map<String, Object>> DEFINITIONS = List.of(
             function("analyze_transactions",
                     "Calculate exact totals and counts by currency and direction, optionally grouped. For spending use DEBIT, for income use CREDIT. Use TRANSFER for outgoing internal transfers only. Excludes archived accounts.",
-                    fields(RANGE, "groupBy", choice("NONE", "CATEGORY", "MERCHANT", "ACCOUNT", "MONTH"))),
+                    delivery(fields(RANGE, "groupBy", choice("NONE", "CATEGORY", "MERCHANT", "ACCOUNT", "MONTH")))),
             function("compare_transactions",
                     "Compare exact totals for two date ranges with the same filters. Returns amounts and changes separately for each currency and direction. A missing period has no recorded entries.",
-                    fields(fields(fields(RANGE, "previousStart", text("Earlier period start as YYYY-MM-DD")),
+                    delivery(fields(fields(fields(RANGE, "previousStart", text("Earlier period start as YYYY-MM-DD")),
                             "previousEnd", text("Earlier period end as YYYY-MM-DD")),
-                            "groupBy", choice("NONE", "CATEGORY", "MERCHANT", "ACCOUNT"))),
+                            "groupBy", choice("NONE", "CATEGORY", "MERCHANT", "ACCOUNT")))),
             function("find_transactions",
                     "Find up to 12 individual transactions for evidence. Use TRANSFER for outgoing internal transfers only. Excludes archived accounts.",
                     fields(RANGE, "sortBy", choice("RECENT", "AMOUNT"))),
@@ -68,6 +68,18 @@ class CopilotTools {
 
     List<Map<String, Object>> definitions() {
         return DEFINITIONS;
+    }
+
+    boolean requestsDirectAnswer(String tool, String arguments) {
+        if (!Set.of("analyze_transactions", "compare_transactions").contains(tool)) return false;
+        try {
+            var args = json.readTree(arguments);
+            return args != null && "DIRECT".equals(args.path("delivery").asText())
+                    && "NONE".equals(args.path("groupBy").asText())
+                    && Set.of("DEBIT", "CREDIT").contains(args.path("direction").asText());
+        } catch (java.io.IOException exception) {
+            return false;
+        }
     }
 
     Object run(String name, String arguments, User user, CitationBook citations) {
@@ -326,6 +338,10 @@ class CopilotTools {
         return Map.of("type", "string", "enum", List.of(values));
     }
 
+    private static Map<String, Object> delivery(Map<String, Object> properties) {
+        return fields(properties, "delivery", choice("DIRECT", "CONTEXT"));
+    }
+
     private static Map<String, Object> fields(Map<String, Object> base, String key, Object field) {
         var properties = new HashMap<>(base);
         properties.put(key, field);
@@ -387,6 +403,11 @@ class CopilotTools {
 
         void note(String source, String note) {
             notes.put(source, note);
+        }
+
+        List<Fact> directFacts() {
+            if (facts.size() > 8) return List.of();
+            return List.copyOf(facts.values());
         }
 
         List<Fact> selectedFacts(CopilotReply reply) {

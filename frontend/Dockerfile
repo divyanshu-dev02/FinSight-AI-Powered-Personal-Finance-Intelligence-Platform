@@ -8,6 +8,9 @@ RUN npm ci --frozen-lockfile
 COPY . .
 RUN npm run build
 
+FROM caddy:2-alpine AS oracle
+COPY --from=builder /app/dist /srv
+
 # ── Stage 2: Serve via Nginx ─────────────────────────────────────────────────
 FROM nginx:stable-alpine AS runtime
 

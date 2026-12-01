@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: finsight
+      POSTGRES_USER: finsight
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "finsight", "-d", "finsight"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    build: ../../backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      CORS_ALLOWED_ORIGINS: https://${FINSIGHT_DOMAIN:?Set FINSIGHT_DOMAIN}
+      DEMO_LOGIN_ENABLED: "true"
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Set DEMO_PASSWORD}
+      COPILOT_GROQ_API_KEY: ${COPILOT_GROQ_API_KEY:-}
+      COPILOT_GROQ_MODEL: ${COPILOT_GROQ_MODEL:-qwen/qwen3.8-27b}
+
+  web:
+    build:
+      context: ../../frontend
+      target: oracle
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      FINSIGHT_DOMAIN: ${FINSIGHT_DOMAIN:?Set FINSIGHT_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

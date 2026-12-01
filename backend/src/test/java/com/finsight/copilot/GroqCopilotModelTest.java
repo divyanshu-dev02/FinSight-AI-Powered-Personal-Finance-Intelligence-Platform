@@ -1,6 +1,7 @@
 package com.finsight.copilot;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,7 +21,7 @@ import static org.mockito.Mockito.verify;
 
 class GroqCopilotModelTest {
 
-    private final GroqCopilotModel model = new GroqCopilotModel(new ObjectMapper(), "test-key", "test-model");
+    private final GroqCopilotModel model = new GroqCopilotModel(new ObjectMapper(), new SimpleMeterRegistry(), "test-key", "test-model");
 
     private final Map<String, Object> request = Map.of(
             "store", false, "include", List.of("reasoning.encrypted_content"),

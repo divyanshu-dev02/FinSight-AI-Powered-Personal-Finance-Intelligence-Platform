@@ -10,9 +10,9 @@ type Reply = { answer: string; sources: Source[] };
 type Turn = Reply & { question: string };
 
 const suggestions = [
-  'What were my biggest expense categories this month?',
-  'Which bills and income are coming up?',
-  'How much have I saved toward my goals?',
+  'How much did I spend this month?',
+  'Compare spending this month with last month',
+  'How much did I spend on groceries last month?',
 ];
 
 export function CopilotChat({ month, comparable }: { month: string; comparable: boolean }) {
@@ -50,7 +50,8 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = input.trim();
-    if (!question || !consent || controller.current || retryAt && retryAt > Date.now()) return;
+    if (!question || controller.current) return;
+    const allowProvider = consent && !retryAt;
     const request = new AbortController();
     controller.current = request;
     setPending(question);
@@ -61,7 +62,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
         { role: 'assistant', content: turn.answer },
       ]);
       const { data } = await api.post<ApiResponse<Reply>>('/copilot/chat', {
-        question, consent, month, comparable, provider, history,
+        question, consent: allowProvider, month, comparable, provider, history,
       }, { signal: request.signal });
       if (!request.signal.aborted) {
         setTurns(current => [...current, { question, ...data.data }]);
@@ -74,6 +75,12 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
         if (response?.status === 429 && Number.isInteger(seconds) && seconds > 0 && seconds <= 86_400) {
           setRetryAt(Date.now() + seconds * 1000);
           setError(undefined);
+        } else if (response?.status === 400 && response.data?.error?.code === 'COPILOT_UNAVAILABLE' && !allowProvider) {
+          setError(retryAt
+            ? 'This question needs AI chat. Wait for the retry time or try one of the spending questions below.'
+            : availability.data?.available
+              ? `This question needs ${provider}. Check the consent box above, then select Send again.`
+              : 'AI chat is unavailable. Try asking about spending this month, a month-to-month comparison, or groceries last month.');
         } else {
           setError(response?.data?.error?.message ?? 'Copilot could not answer right now. Try again.');
         }
@@ -96,67 +103,63 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
       {availability.isError && <p role="alert" className="text-sm text-slate-700">
         Could not check AI chat availability. <button type="button" className="text-blue-700 underline" onClick={() => void availability.refetch()}>Retry</button>
       </p>}
-      {availability.data?.available === false && <p className="text-sm text-slate-700">AI chat is unavailable on this server. You can still use the spending shortcuts below.</p>}
-      {availability.data?.available && (
-        <>
-          {!turns.length && !pending && (
-            <div className="flex flex-wrap gap-2">
-              {suggestions.map(question => (
-                <button key={question} type="button" onClick={() => setInput(question)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
-                  {question}
-                </button>
-              ))}
-            </div>
-          )}
-          <div role="log" aria-label="Copilot conversation" className="space-y-4">
-            {turns.map((turn, index) => (
-              <article key={index} className="space-y-3">
-                <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-900">
-                  <span className="sr-only">You: </span>{turn.question}
-                </p>
-                <div className="space-y-2 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-900">
-                  <p className="whitespace-pre-wrap break-words"><span className="sr-only">Copilot: </span>{turn.answer}</p>
-                  {turn.sources.length > 0 && (
-                    <ul aria-label="Sources" className="flex flex-wrap gap-2">
-                      {turn.sources.map(source => (
-                        <li key={source.id}>
-                          <Link className="block break-words rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-blue-700 underline"
-                            to={source.path}>{source.label}</Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </article>
-            ))}
-            {pending && <p className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />Checking your question…</p>}
-          </div>
-          <form className="grid gap-3" onSubmit={event => void submit(event)}>
-            <label className="grid gap-1 text-sm font-medium">
-              {turns.length ? 'Ask a follow-up' : 'Ask a question'}
-              <textarea rows={2} value={input} onChange={event => setInput(event.target.value)} maxLength={1800}
-                disabled={!!pending} placeholder="How much did I spend on groceries last month?"
-                className="min-w-0 resize-y rounded-lg border border-slate-300 px-3 py-2" />
-            </label>
-            <label className="flex items-start gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={consent} disabled={!!pending} onChange={event => setConsentedProvider(event.target.checked ? provider : undefined)} />
-              Allow Copilot to send this chat and the financial data it needs to {provider}.
-            </label>
-            {retryAt && (
-              <p role="status" className="text-sm text-slate-700">
-                Groq’s usage limit was reached. Chat will be available to retry at {new Date(retryAt).toLocaleTimeString()}.
-                You can use the spending shortcuts below while you wait.
-              </p>
-            )}
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-            <button type="submit" disabled={!consent || !input.trim() || !!pending || !!retryAt}
-              className="action-button action-primary w-fit">
-              {pending ? 'Checking…' : 'Send'}
+      {availability.data?.available === false && <p className="text-sm text-slate-700">Ask a supported spending question directly from your ledger. AI chat is unavailable.</p>}
+      {!turns.length && !pending && (
+        <div className="flex flex-wrap gap-2">
+          {suggestions.map(question => (
+            <button key={question} type="button" onClick={() => setInput(question)}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
+              {question}
             </button>
-          </form>
-        </>
+          ))}
+        </div>
       )}
+      <div role="log" aria-label="Copilot conversation" className="space-y-4">
+        {turns.map((turn, index) => (
+          <article key={index} className="space-y-3">
+            <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-900">
+              <span className="sr-only">You: </span>{turn.question}
+            </p>
+            <div className="space-y-2 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-900">
+              <p className="whitespace-pre-wrap break-words"><span className="sr-only">Copilot: </span>{turn.answer}</p>
+              {turn.sources.length > 0 && (
+                <ul aria-label="Sources" className="flex flex-wrap gap-2">
+                  {turn.sources.map(source => (
+                    <li key={source.id}>
+                      <Link className="block break-words rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-blue-700 underline"
+                        to={source.path}>{source.label}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </article>
+        ))}
+        {pending && <p className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />Checking your question…</p>}
+      </div>
+      <form className="grid gap-3" onSubmit={event => void submit(event)}>
+        <label className="grid gap-1 text-sm font-medium">
+          {turns.length ? 'Ask a follow-up' : 'Ask a question'}
+          <textarea rows={2} value={input} onChange={event => setInput(event.target.value)} maxLength={1800}
+            disabled={!!pending} placeholder="How much did I spend on groceries last month?"
+            className="min-w-0 resize-y rounded-lg border border-slate-300 px-3 py-2" />
+        </label>
+        {availability.data?.available && <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={consent} disabled={!!pending} onChange={event => setConsentedProvider(event.target.checked ? provider : undefined)} />
+          Enable AI chat. Allow Copilot to send this conversation and the financial data needed to answer to {provider}.
+        </label>}
+        {retryAt && (
+          <p role="status" className="text-sm text-slate-700">
+            Groq’s usage limit was reached. AI chat can be retried at {new Date(retryAt).toLocaleTimeString()}.
+            Supported spending questions still work here.
+          </p>
+        )}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <button type="submit" disabled={!input.trim() || !!pending}
+          className="action-button action-primary w-fit">
+          {pending ? 'Checking…' : 'Send'}
+        </button>
+      </form>
     </section>
   );
 }

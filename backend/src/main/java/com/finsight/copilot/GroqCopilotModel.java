@@ -3,6 +3,8 @@ package com.finsight.copilot;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
@@ -30,13 +32,21 @@ class GroqCopilotModel implements CopilotModel {
     private final ObjectMapper json;
     private final String apiKey;
     private final String model;
+    private final Counter requests;
+    private final Counter inputTokens;
+    private final Counter outputTokens;
+    private final Counter cachedTokens;
     private final AtomicReference<Instant> retryAt = new AtomicReference<>(Instant.EPOCH);
 
-    GroqCopilotModel(ObjectMapper json, @Value("${COPILOT_GROQ_API_KEY:}") String apiKey,
+    GroqCopilotModel(ObjectMapper json, MeterRegistry metrics, @Value("${COPILOT_GROQ_API_KEY:}") String apiKey,
                      @Value("${COPILOT_GROQ_MODEL:qwen/qwen3.8-27b}") String model) {
         this.json = json;
         this.apiKey = apiKey;
         this.model = model;
+        requests = metrics.counter("finsight.copilot.groq.requests");
+        inputTokens = metrics.counter("finsight.copilot.groq.tokens", "kind", "input");
+        outputTokens = metrics.counter("finsight.copilot.groq.tokens", "kind", "output");
+        cachedTokens = metrics.counter("finsight.copilot.groq.tokens", "kind", "cached");
     }
 
     @Override
@@ -117,9 +127,15 @@ class GroqCopilotModel implements CopilotModel {
                     .header("Accept", "application/json")
                     .header("User-Agent", "FinSight-Copilot/1.0")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
+            requests.increment();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                return json.readTree(response.body());
+                var result = json.readTree(response.body());
+                var usage = result.path("usage");
+                count(inputTokens, usage.path("input_tokens"));
+                count(outputTokens, usage.path("output_tokens"));
+                count(cachedTokens, usage.path("input_tokens_details").path("cached_tokens"));
+                return result;
             }
             if (response.statusCode() == 429) {
                 throw rateLimited(response.headers().firstValue("Retry-After").orElse(""), Instant.now());
@@ -135,6 +151,11 @@ class GroqCopilotModel implements CopilotModel {
             Thread.currentThread().interrupt();
             throw unavailable();
         }
+    }
+
+    private static void count(Counter counter, JsonNode value) {
+        long tokens = value.asLong();
+        if (tokens > 0) counter.increment(tokens);
     }
 
     void checkCooldown(Instant now) {

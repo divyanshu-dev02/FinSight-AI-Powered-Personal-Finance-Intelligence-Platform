@@ -45,6 +45,9 @@ it('requires consent and passes the conversation into a follow-up', async () => 
     data: { data: path === '/copilot/status' ? { available: true, provider: 'Groq' } : { current: [], previous: [], evidence: [] } },
   }));
   const post = vi.spyOn(api, 'post')
+    .mockRejectedValueOnce({ isAxiosError: true, response: {
+      status: 400, headers: {}, data: { error: { code: 'COPILOT_UNAVAILABLE' } },
+    } })
     .mockResolvedValueOnce({ data: { data: {
       answer: 'You spent INR 500.', sources: [{ id: 'S1', label: 'Grocery transaction', path: '/transactions?evidence=test-id' }],
     } } })
@@ -59,8 +62,11 @@ it('requires consent and passes the conversation into a follow-up', async () => 
     );
 
     fireEvent.change(await screen.findByLabelText('Ask a question'), { target: { value: 'What did I spend?' } });
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Allow Copilot to send/ }));
+    expect(screen.getByRole('checkbox', { name: /Enable AI chat/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the consent box above, then select Send again.');
+    expect(screen.getByLabelText('Ask a question')).toHaveValue('What did I spend?');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Enable AI chat/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('link', { name: 'Grocery transaction' }))
       .toHaveAttribute('href', '/transactions?evidence=test-id');
@@ -84,7 +90,7 @@ it('requires consent and passes the conversation into a follow-up', async () => 
   }
 });
 
-it('keeps the draft and disables Send during the provider retry window', async () => {
+it('keeps ledger requests available without provider consent during a retry window', async () => {
   const get = vi.spyOn(api, 'get').mockImplementation(async path => ({
     data: { data: path === '/copilot/status' ? { available: true, provider: 'Groq' } : { current: [], previous: [], evidence: [] } },
   }));
@@ -99,14 +105,41 @@ it('keeps the draft and disables Send during the provider retry window', async (
     );
     const question = await screen.findByLabelText('Ask a question');
     fireEvent.change(question, { target: { value: 'What changed?' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Allow Copilot to send/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Enable AI chat/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByText(/Groq’s usage limit was reached/)).toBeInTheDocument();
     expect(question).toHaveValue('What changed?');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'How much did I spend?' })).toBeEnabled();
-    expect(post).toHaveBeenCalledTimes(1);
+    fireEvent.change(question, { target: { value: 'How much did I spend this month?' } });
+    post.mockResolvedValue({ data: { data: { answer: 'INR 500.00', sources: [] } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(/INR 500.00/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith('/copilot/chat', expect.objectContaining({
+      question: 'How much did I spend this month?', consent: false,
+    }), expect.anything());
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
+
+it('answers a spending question from the ledger when the provider is unavailable', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async path => ({
+    data: { data: path === '/copilot/status' ? { available: false, provider: 'Groq' } : { current: [], previous: [], evidence: [] } },
+  }));
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: {
+    answer: 'Grocery spending last month: INR 500.00',
+    sources: [{ id: 'receipt', label: 'Grocery receipt', path: '/transactions?evidence=receipt' }],
+  } } });
+  try {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CopilotPage /></MemoryRouter></QueryClientProvider>);
+    await screen.findByText(/AI chat is unavailable/);
+    expect(screen.queryByRole('checkbox', { name: /Enable AI chat/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'How much did I spend on groceries last month?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('link', { name: 'Grocery receipt' })).toHaveAttribute('href', '/transactions?evidence=receipt');
+    expect(post).toHaveBeenCalledWith('/copilot/chat', expect.objectContaining({ consent: false }), expect.anything());
   } finally {
     get.mockRestore();
     post.mockRestore();

@@ -135,6 +135,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     @Query("SELECT t " + EXPENSE_SCOPE + " ORDER BY t.transactionDate DESC, t.id")
     List<Transaction> recentExpenses(User user, LocalDate start, LocalDate end, Pageable pageable);
 
+    @Query("SELECT t.currency AS currency, SUM(t.amount) AS amount " + EXPENSE_SCOPE
+            + " AND lower(t.category.name) = lower(:category) GROUP BY t.currency ORDER BY t.currency")
+    List<CurrencyTotal> categorySpendingByCurrency(User user, LocalDate start, LocalDate end, String category);
+
+    @Query("SELECT t " + EXPENSE_SCOPE + " AND lower(t.category.name) = lower(:category) ORDER BY t.transactionDate DESC, t.id")
+    List<Transaction> recentCategoryExpenses(User user, LocalDate start, LocalDate end, String category, Pageable pageable);
+
     @Query("SELECT t " + EXPENSE_SCOPE + " AND t.currency = :currency ORDER BY t.amount DESC, t.id")
     List<Transaction> largestExpenses(User user, LocalDate start, LocalDate end, String currency, Pageable pageable);
 

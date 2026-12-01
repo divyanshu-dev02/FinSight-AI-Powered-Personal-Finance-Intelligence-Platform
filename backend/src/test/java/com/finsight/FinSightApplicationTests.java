@@ -85,6 +85,46 @@ class FinSightApplicationTests {
     private CopilotModel copilotModel;
 
     @Test
+    void ledgerQuestionsUseExactOwnerTotalsWithoutCallingProvider() throws Exception {
+        String owner = register("ledger-chat-owner@example.test");
+        String other = register("ledger-chat-other@example.test");
+        String inr = account(owner, "INR");
+        var month = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Kolkata"));
+        String currentDate = month.atDay(1).toString();
+        String priorDate = month.minusMonths(1).atDay(1).toString();
+        datedExpense(owner, inr, "INR", "Cafe", 110, currentDate);
+        datedExpense(owner, account(owner, "USD"), "USD", "Books", 15, currentDate);
+        datedExpense(other, account(other, "INR"), "INR", "Private purchase", 999, currentDate);
+        String groceryCategory = jdbc.sql("SELECT id::text FROM categories WHERE user_id IS NULL AND name = 'Groceries'")
+                .query(String.class).single();
+        String groceries = create("/api/v1/transactions", owner,
+                Map.of("accountId", inr, "direction", "DEBIT", "currency", "INR",
+                        "amount", new java.math.BigDecimal("21.1250"), "description", "Grocery receipt",
+                        "categoryId", groceryCategory, "transactionDate", priorDate), "id");
+        datedExpense(owner, inr, "INR", "Train", 10, priorDate);
+        create("/api/v1/transactions", owner, Map.of("accountId", inr, "direction", "CREDIT",
+                "currency", "INR", "amount", 5, "description", "Refund", "transactionDate", currentDate), "id");
+
+        String totals = ledgerChat(owner, "How much did I spend this month?").path("answer").asText();
+        assertThat(totals).contains("INR 110.00", "USD 15.00").doesNotContain("999");
+        String comparison = ledgerChat(owner, "Compare spending this month with last month").path("answer").asText();
+        assertThat(comparison).contains("INR 110.00", "INR 31.125", priorDate);
+        var category = ledgerChat(owner, "How much did I spend on groceries last month?");
+        assertThat(category.path("answer").asText()).contains("INR 21.125").doesNotContain("31.125");
+        assertThat(category.path("sources").get(0).path("path").asText()).isEqualTo("/transactions?evidence=" + groceries);
+        assertThat(ledgerChat(other, "How much did I spend this month?").path("answer").asText())
+                .contains("INR 999.00").doesNotContain("USD");
+        verifyNoInteractions(copilotModel);
+    }
+
+    private JsonNode ledgerChat(String token, String question) throws Exception {
+        String response = mvc.perform(post("/api/v1/copilot/chat").header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content(json.writeValueAsBytes(Map.of("question", question, "consent", false))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return json.readTree(response).path("data");
+    }
+
+    @Test
     void spendingTrendAndDrilldownUseTheSameOwnerMonthsAndCurrencies() throws Exception {
         String owner = register("trend-owner@example.test");
         String other = register("trend-other@example.test");
@@ -186,6 +226,38 @@ class FinSightApplicationTests {
         mvc.perform(get("/api/v1/transactions").header("Authorization", "Bearer " + other)
                         .param("accountId", inr))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
+    void directSpendingComparisonUsesOneProviderCallAndKeepsFollowUpFilters() throws Exception {
+        String owner = register("direct-comparison-owner@example.test");
+        String other = register("direct-comparison-other@example.test");
+        String inr = account(owner, "INR");
+        datedExpense(owner, inr, "INR", "Metro Grocery", 170, "2025-06-03");
+        datedExpense(owner, inr, "INR", "Metro Grocery", 125, "2025-05-03");
+        datedExpense(owner, inr, "INR", "Other store", 600, "2025-06-03");
+        datedExpense(other, account(other, "INR"), "INR", "Metro Grocery", 999, "2025-06-03");
+        when(copilotModel.isAvailable()).thenReturn(true);
+        when(copilotModel.respond(anyMap())).thenAnswer(invocation -> {
+            String input = json.writeValueAsString(invocation.<Map<String, Object>>getArgument(0).get("input"));
+            assertThat(input).contains("Metro Grocery", "How does that compare with May?");
+            return agentCall("compare_transactions", "compare-once", Map.ofEntries(
+                    Map.entry("start", "2025-06-01"), Map.entry("end", "2025-06-30"),
+                    Map.entry("previousStart", "2025-05-01"), Map.entry("previousEnd", "2025-05-31"),
+                    Map.entry("direction", "DEBIT"), Map.entry("merchant", "Metro Grocery"),
+                    Map.entry("category", ""), Map.entry("account", ""), Map.entry("groupBy", "NONE"),
+                    Map.entry("delivery", "DIRECT")));
+        });
+
+        var payload = Map.of("question", "How does that compare with May?", "consent", true,
+                "history", List.of(Map.of("role", "user", "content", "Show my June spending at Metro Grocery.")));
+        String response = mvc.perform(post("/api/v1/copilot/chat").header("Authorization", "Bearer " + owner)
+                        .contentType("application/json").content(json.writeValueAsBytes(payload)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(response).path("data").path("answer").asText())
+                .contains("INR 170", "INR 125", "+45 INR", "Metro Grocery")
+                .doesNotContain("600", "999");
+        verify(copilotModel).respond(anyMap());
     }
 
     @Test

@@ -1,3 +1,4 @@
+import { archivedInclusiveAccountsQuery } from '@/features/accounts/accountQueries';
 import { ArrowLeftRight, ChevronDown, Download, Plus, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -110,11 +111,8 @@ export function TransactionsPage() {
   });
 
   const { data: allFilterAccounts } = useQuery({
-    queryKey: ['accounts', 'including-archived'],
+    ...archivedInclusiveAccountsQuery,
     enabled: includeArchived && !spendingView && !evidenceId,
-    queryFn: async ({ signal }) => (await api.get<ApiResponse<FinancialAccount[]>>('/accounts', {
-      params: { includeArchived: true }, signal,
-    })).data.data,
   });
 
   // 3. Fetch categories for dropdowns
