@@ -85,6 +85,16 @@ class GroqCopilotModelTest {
         model.checkCooldown(now.plusSeconds(12));
     }
 
+    @Test
+    void diagnosesProviderErrorsWithoutLoggingBodiesOrCredentials() {
+        assertThat(model.providerErrorCode("{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"private details\"}}"))
+                .isEqualTo("invalid_api_key");
+        assertThat(model.providerErrorCode("{\"error\":{\"code\":\"gsk_secret\"}}"))
+                .isEqualTo("unspecified");
+        assertThat(model.providerErrorCode("<html>Forbidden</html>"))
+                .isEqualTo("non-json-response");
+    }
+
     private JsonNode reply(String text) {
         return new ObjectMapper().valueToTree(Map.of("output", List.of(Map.of("type", "message",
                 "content", List.of(Map.of("type", "output_text", "text", text))))));

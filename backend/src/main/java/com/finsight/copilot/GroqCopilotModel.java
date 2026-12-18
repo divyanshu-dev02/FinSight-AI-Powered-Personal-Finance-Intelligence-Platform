@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
@@ -26,6 +28,7 @@ import java.util.Map;
 @ConditionalOnProperty(name = "COPILOT_PROVIDER", havingValue = "groq")
 class GroqCopilotModel implements CopilotModel {
 
+    private static final Logger log = LoggerFactory.getLogger(GroqCopilotModel.class);
     private static final URI ENDPOINT = URI.create("https://api.groq.com/openai/v1/responses");
     private final HttpClient client = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(4)).build();
@@ -137,6 +140,8 @@ class GroqCopilotModel implements CopilotModel {
                 count(cachedTokens, usage.path("input_tokens_details").path("cached_tokens"));
                 return result;
             }
+            log.warn("Groq Copilot request rejected: HTTP {}, error code {}", response.statusCode(),
+                    providerErrorCode(response.body()));
             if (response.statusCode() == 429) {
                 throw rateLimited(response.headers().firstValue("Retry-After").orElse(""), Instant.now());
             }
@@ -150,6 +155,19 @@ class GroqCopilotModel implements CopilotModel {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw unavailable();
+        }
+    }
+
+    String providerErrorCode(String body) {
+        try {
+            var response = json.readTree(body);
+            if (response == null) {
+                return "unspecified";
+            }
+            var code = response.path("error").path("code").asText();
+            return !code.startsWith("gsk_") && code.matches("[a-zA-Z0-9_-]{1,64}") ? code : "unspecified";
+        } catch (IOException exception) {
+            return "non-json-response";
         }
     }
 
