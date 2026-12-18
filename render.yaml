@@ -14,26 +14,12 @@ services:
     plan: free
     healthCheckPath: /actuator/health
     envVars:
-      - key: DB_HOST
-        fromDatabase:
-          name: finsight-postgres
-          property: host
-      - key: DB_PORT
-        fromDatabase:
-          name: finsight-postgres
-          property: port
-      - key: DB_NAME
-        fromDatabase:
-          name: finsight-postgres
-          property: database
-      - key: DB_USERNAME
-        fromDatabase:
-          name: finsight-postgres
-          property: user
-      - key: DB_PASSWORD
-        fromDatabase:
-          name: finsight-postgres
-          property: password
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
       - key: SPRING_PROFILES_ACTIVE
         value: hosted-demo
       - key: DEMO_LOGIN_ENABLED
@@ -75,10 +61,3 @@ services:
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
-
-# ── 3. PostgreSQL 16 Database ──────────────────────────────────────────────
-databases:
-  - name: finsight-postgres
-    plan: free
-    databaseName: finsight
-    user: finsight

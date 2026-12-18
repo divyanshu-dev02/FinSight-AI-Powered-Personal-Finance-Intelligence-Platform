@@ -35,7 +35,7 @@ Both sites share a backend that may take time to wake up after inactivity.
 flowchart LR
     V["Vercel frontend"] --> API["Spring Boot API · Render"]
     R["Render frontend"] --> API
-    API --> DB[("PostgreSQL")]
+    API --> DB[("PostgreSQL · Neon")]
     API -.-> AI["Optional AI provider"]
 ```
 
@@ -57,6 +57,12 @@ docker build -t finsight-backend-local .
 ```
 
 The Render service builds its own JAR with `backend/Dockerfile`.
+
+Production PostgreSQL is hosted on Neon. Configure `SPRING_DATASOURCE_URL`
+with the TLS-enabled JDBC URL, plus `SPRING_DATASOURCE_USERNAME` and
+`SPRING_DATASOURCE_PASSWORD` in the Render backend's environment. Use the
+direct connection for Flyway migrations and database exports. Keep database
+archives and credentials outside Git. The local `DB_*` settings remain supported.
 
 ## Run locally
 
