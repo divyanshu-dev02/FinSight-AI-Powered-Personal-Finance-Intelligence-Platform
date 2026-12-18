@@ -43,6 +43,21 @@ The Render Blueprint reads `render.yaml` from `main`. Only changes under
 `backend/` trigger a Git-based automatic backend build. Blueprint configuration
 changes still sync separately.
 
+The backend container caps the JVM heap relative to its memory limit and uses
+first-tier JIT compilation to reduce startup work on Render's low-CPU free
+tier. This trades some potential peak throughput for faster startup. Local
+development through Maven continues to use its normal JVM settings.
+
+For a local runtime-only image, build the executable JAR first and then use
+the root Dockerfile.
+
+```sh
+cd backend && ./mvnw verify && cd ..
+docker build -t finsight-backend-local .
+```
+
+The Render service builds its own JAR with `backend/Dockerfile`.
+
 ## Run locally
 
 FinSight uses React, TypeScript, Vite, and Tailwind CSS on the frontend, and
