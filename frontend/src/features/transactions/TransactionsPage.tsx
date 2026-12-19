@@ -314,7 +314,7 @@ export function TransactionsPage() {
             className="action-button action-secondary"
           >
             <Upload size={16} aria-hidden="true" />
-            <span>Import Statement</span>
+            <span>Analyze or import statement</span>
           </button>
 
         </div>
@@ -469,7 +469,7 @@ export function TransactionsPage() {
               onClick={() => setIsImportModalOpen(true)}
               className="action-button action-secondary"
             >
-              📥 Import Statement
+              Analyze or import statement
             </button>
             <button
               onClick={() => setIsModalOpen(true)}

@@ -1,0 +1,33 @@
+Date,Description,Merchant,Debit,Credit,Category,Currency
+01/07/2026,Payroll July,Example Studio,,12000,Salary,INR
+03/07/2026,UPI Chai,Corner Chai,25.00,,,INR
+08/07/2026,UPI grocery,Market Basket,950.25,,Groceries,INR
+12/07/2026,IMPS transfer,Flatmate,90,,Transfers,INR
+18/07/2026,Metro card,City Metro,300,,Transport,INR
+01/08/2026,Payroll August,Example Studio,,12000,Salary,INR
+03/08/2026,UPI Chai,Corner Chai,25,,,INR
+07/08/2026,UPI lunch,Bistro Park,250,,Dining,INR
+09/08/2026,UPI Chai,Corner Chai,25,,,INR
+14/08/2026,UPI grocery,Market Basket,825.75,,Groceries,INR
+01/09/2026,Payroll September,Example Studio,,12000,Salary,INR
+03/09/2026,UPI Chai,Corner Chai,25,,,INR
+06/09/2026,UPI Chai,Corner Chai,25,,,INR
+09/09/2026,NEFT transfer,Flatmate,100,,Transfers,INR
+16/09/2026,Metro card,City Metro,450,,Transport,INR
+01/10/2026,Payroll October,Example Studio,,12000,Salary,INR
+03/10/2026,UPI Chai,Corner Chai,25,,,INR
+08/10/2026,UPI grocery,Market Basket,1250,,Groceries,INR
+12/10/2026,UPI lunch,Bistro Park,290,,Dining,INR
+19/10/2026,UPI Chai,Corner Chai,25,,,INR
+01/11/2026,Payroll November,Example Studio,,12000,Salary,INR
+03/11/2026,UPI Chai,Corner Chai,25,,,INR
+07/11/2026,UPI grocery,Market Basket,800,,Groceries,INR
+14/11/2026,UPI Chai,Corner Chai,25,,,INR
+28/11/2026,UPI lunch,Bistro Park,270,,Dining,INR
+01/12/2026,Payroll December,Example Studio,,12000,Salary,INR
+02/12/2026,UPI Chai,Corner Chai,25,,,INR
+02/12/2026,UPI Chai,Corner Chai,25,,,INR
+08/12/2026,IMPS transfer,Flatmate,50,,Transfers,INR
+09/12/2026,UPI grocery,Market Basket,875.25,,Groceries,INR
+10/12/2026,Refund grocery,Market Basket,,75.25,Refund,INR
+11/12/2026,UPI Coffee,North Coffee,65.50,,,INR

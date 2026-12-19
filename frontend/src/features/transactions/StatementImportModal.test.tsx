@@ -17,10 +17,10 @@ it('submits a reviewed suggestion as a merchant rule and displays the confirmed 
       previewRows: [
         {
           rowNumber: 1, date: '2025-06-02', description: 'Market transaction',
-          normalizedMerchant: 'Local Market', amount: 75, direction: 'DEBIT', duplicate: false,
+          normalizedMerchant: 'Local Market', amount: 75, exactAmount: '75.0000', direction: 'DEBIT', duplicate: false,
           suggestedCategoryId: 'groceries', suggestedCategoryName: 'Groceries', savedRule: false,
         },
-        { rowNumber: 2, duplicate: true, duplicateReason: 'IN_FILE' },
+        { rowNumber: 2, date: '2025-06-02', direction: 'DEBIT', exactAmount: '75.0000', duplicate: true, duplicateReason: 'IN_FILE' },
       ],
     } : { id: 'batch-1', successfulRows: 1, duplicateRows: 1, failedRows: 0 } },
   }));
@@ -51,5 +51,64 @@ it('submits a reviewed suggestion as a merchant rule and displays the confirmed 
   } finally {
     get.mockRestore();
     post.mockRestore();
+  }
+});
+
+it('filters the complete preview before paging, checks balances and prints without saving', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async url => ({
+    data: { data: url === '/accounts'
+      ? [{ id: 'bank', name: 'Checking', currency: 'INR', currentBalance: 0 }] : [] },
+  }));
+  const previewRows = Array.from({ length: 26 }, (_, index) => ({
+    rowNumber: index + 1, date: index === 25 ? '2026-12-01' : '2026-11-01',
+    description: index === 25 ? 'Corner Chai' : 'Bus ' + index,
+    direction: 'DEBIT', exactAmount: index === 25 ? '25.0001' : '10.0000', duplicate: false,
+  }));
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: {
+    fileToken: 'all-rows', totalRows: 26, previewRows, duplicateRows: 0, errorRows: 0,
+  } } });
+  post.mockResolvedValueOnce({ data: { data: {
+    fileToken: 'partial', totalRows: 26, previewRows: previewRows.slice(0, 25),
+  } } });
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {
+    const report = document.querySelector('.statement-print');
+    expect(report).toHaveTextContent('₹25.0001');
+    expect(report).toHaveTextContent('Corner Chai');
+    expect(report).not.toHaveTextContent('Bus 1');
+  });
+  try {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><StatementImportModal isOpen onClose={() => undefined} /></MemoryRouter>
+    </QueryClientProvider>);
+    await screen.findByRole('option', { name: /Checking/ });
+    fireEvent.change(screen.getByLabelText('Target Financial Account'), { target: { value: 'bank' } });
+    fireEvent.change(screen.getByLabelText('Click to select file'), {
+      target: { files: [new File(['test'], 'payments.csv')] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Parse & Preview Statement' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('preview is incomplete');
+    expect(screen.queryByRole('button', { name: 'Confirm import' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Parse & Preview Statement' }));
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
+    expect((post.mock.calls[0]?.[1] as FormData).get('includeAllRows')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Search payments'), { target: { value: 'chai' } });
+    expect(screen.getByLabelText('Category for row 26')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Category for row 1')).not.toBeInTheDocument();
+    expect(screen.getByText(/Ready to import 26 of 26/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Opening balance'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Closing balance'), { target: { value: '225' } });
+    expect(screen.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Closing balance'), { target: { value: '224.9999' } });
+    expect(screen.getByRole('button', { name: 'Confirm import' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Print / Save PDF' }));
+    expect(print).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Close statement import' }));
+    expect(post.mock.calls.map(([url]) => url)).toEqual([
+      '/transactions/import/preview', '/transactions/import/preview',
+    ]);
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+    print.mockRestore();
   }
 });

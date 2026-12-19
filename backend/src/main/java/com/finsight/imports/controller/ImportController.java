@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -23,7 +24,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/transactions")
-@Tag(name = "Statement Ingestion", description = "Universal bank statement import (CSV, PDF, Excel) and batch tracking")
+@Tag(name = "Statement Ingestion", description = "Bank statement review, import and batch tracking")
 @SecurityRequirement(name = "bearerAuth")
 public class ImportController {
 
@@ -41,10 +42,12 @@ public class ImportController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("accountId") UUID accountId,
             @RequestParam(value = "password", required = false) String password,
+            @RequestParam(value = "includeAllRows", defaultValue = "false") boolean includeAllRows,
             Authentication authentication) {
         User user = userService.findEntityByEmail(authentication.getName());
-        CsvPreviewResponse preview = importService.generatePreview(file, accountId, user, password);
-        return ResponseEntity.ok(ApiResponse.success(preview));
+        CsvPreviewResponse preview = importService.generatePreview(file, accountId, user, password, includeAllRows);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(preview));
     }
 
     @GetMapping("/import/previews/{token}/rows")

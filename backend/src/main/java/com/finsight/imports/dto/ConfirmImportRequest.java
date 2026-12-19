@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public record ConfirmImportRequest(
@@ -19,7 +20,9 @@ public record ConfirmImportRequest(
 
     boolean skipDuplicates,
 
-    @Size(max = 10_000) List<@NotNull @Valid RowReview> reviews
+    @Size(max = 10_000) List<@NotNull @Valid RowReview> reviews,
+
+    @Size(max = 10_000) Set<@NotNull @Positive Integer> keepDuplicateRows
 ) {
     public record RowReview(@Positive int rowNumber, UUID categoryId, boolean saveRule) {}
 }

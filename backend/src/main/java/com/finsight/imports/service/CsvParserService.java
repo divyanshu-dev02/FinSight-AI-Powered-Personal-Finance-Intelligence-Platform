@@ -1,5 +1,6 @@
 package com.finsight.imports.service;
 
+import com.finsight.common.exception.BusinessException;
 import com.finsight.imports.dto.CsvColumnMapping;
 import com.finsight.transactions.entity.TransactionDirection;
 import org.apache.commons.csv.CSVFormat;
@@ -9,13 +10,11 @@ import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.Reader;
+import java.io.BufferedReader;
+import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @Service
@@ -23,183 +22,87 @@ public class CsvParserService {
 
     private final CsvSanitizer sanitizer;
 
-    private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
-            DateTimeFormatter.ISO_LOCAL_DATE,                     // yyyy-MM-dd
-            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
-            DateTimeFormatter.ofPattern("MM/dd/yyyy"),
-            DateTimeFormatter.ofPattern("dd-MM-yyyy"),
-            DateTimeFormatter.ofPattern("yyyy/MM/dd"),
-            DateTimeFormatter.ofPattern("d/M/yyyy"),
-            DateTimeFormatter.ofPattern("d-M-yyyy")
-    );
-
     public CsvParserService(CsvSanitizer sanitizer) {
         this.sanitizer = sanitizer;
     }
 
-    public List<CSVRecord> parseRecords(InputStream inputStream) throws Exception {
-        Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8);
-        CSVFormat format = CSVFormat.DEFAULT.builder()
-                .setHeader()
-                .setSkipHeaderRecord(true)
-                .setIgnoreHeaderCase(true)
-                .setTrim(true)
-                .setIgnoreEmptyLines(true)
-                .build();
+    private record Layout(List<String> headers, CSVFormat format, int offset) {}
 
-        try (CSVParser parser = new CSVParser(reader, format)) {
-            return parser.getRecords();
+    private static BufferedReader reader(InputStream input) {
+        return new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()));
+    }
+
+    // Probe the actual heading line before parsing records, since bank metadata can have
+    // different delimiters or field counts. Keep custom first-row mappings available.
+    private Layout layout(BufferedReader reader) throws IOException {
+        Layout fallback = null;
+        for (int i = 0; i < StatementTableParser.HEADER_SCAN_LIMIT; i++) {
+            String line = reader.readLine();
+            if (line == null) break;
+            line = line.replaceFirst("^\uFEFF", "");
+            if (line.isBlank()) continue;
+            for (char delimiter : new char[]{',', '\t', ';'}) {
+                if (line.indexOf(delimiter) < 0) continue;
+                CSVFormat format = CSVFormat.DEFAULT.builder().setDelimiter(delimiter)
+                        .setIgnoreHeaderCase(true).setTrim(true).setIgnoreEmptyLines(true).build();
+                List<String> fields;
+                try (CSVParser probe = CSVParser.parse(line, format)) {
+                    fields = probe.getRecords().getFirst().toList();
+                } catch (java.io.UncheckedIOException ignored) {
+                    continue; // A different delimiter may fit this heading.
+                }
+                if (StatementTableParser.isHeader(fields)) {
+                    return new Layout(StatementTableParser.headers(fields), format, i);
+                }
+                if (i == 0 && fallback == null) fallback = new Layout(fields, format, i);
+            }
+        }
+        if (fallback != null) return new Layout(StatementTableParser.headers(fallback.headers()), fallback.format(), 0);
+        throw new BusinessException("MISSING_HEADER",
+                "No statement header found. Include a date and amount or debit and credit columns in the first 50 lines.");
+    }
+
+    public List<CSVRecord> parseRecords(InputStream inputStream) throws Exception {
+        try (BufferedReader input = reader(inputStream)) {
+            input.mark(256 * 1024);
+            var layout = layout(input);
+            input.reset();
+            for (int i = 0; i <= layout.offset(); i++) input.readLine();
+            CSVFormat format = layout.format().builder().setHeader(layout.headers().toArray(String[]::new)).build();
+            try (CSVParser parser = new CSVParser(input, format)) {
+                List<CSVRecord> records = new ArrayList<>();
+                for (CSVRecord record : parser) {
+                    StatementTableParser.checkRowLimit(records.size());
+                    records.add(record);
+                }
+                return records;
+            }
         }
     }
 
     public List<String> extractHeaders(InputStream inputStream) throws Exception {
-        Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8);
-        CSVFormat format = CSVFormat.DEFAULT.builder()
-                .setHeader()
-                .setSkipHeaderRecord(false)
-                .setIgnoreHeaderCase(true)
-                .setTrim(true)
-                .build();
-
-        try (CSVParser parser = new CSVParser(reader, format)) {
-            return new ArrayList<>(parser.getHeaderNames());
+        try (BufferedReader input = reader(inputStream)) {
+            return layout(input).headers();
         }
     }
 
     public CsvColumnMapping detectMapping(List<String> headers) {
-        String dateCol = findBestMatch(headers, List.of("date", "txndate", "txn date", "transaction date", "posted date", "time"));
-        String descCol = findBestMatch(headers, List.of("description", "narration", "particulars", "memo", "details", "remark"));
-        String merchantCol = findBestMatch(headers, List.of("merchant", "payee", "party", "receiver", "vendor"));
-        String debitCol = findBestMatch(headers, List.of("debit", "withdrawal", "dr", "withdraw", "expense", "debit amount"));
-        String creditCol = findBestMatch(headers, List.of("credit", "deposit", "cr", "income", "credit amount"));
-        String amountCol = null;
-
-        if (debitCol == null && creditCol == null) {
-            amountCol = findBestMatch(headers, List.of("amount", "trans amount", "transaction amount", "net", "total"));
-        }
-
-        String catCol = findBestMatch(headers, List.of("category", "type", "tag", "expense type"));
-
-        return new CsvColumnMapping(dateCol, descCol, merchantCol, amountCol, debitCol, creditCol, catCol, "AUTO");
+        return StatementTableParser.detect(headers);
     }
 
     public ParsedRow parseRow(CSVRecord record, CsvColumnMapping mapping) {
-        try {
-            // 1. Date
-            String rawDate = getFieldValue(record, mapping.dateColumn());
-            if (rawDate == null || rawDate.isBlank()) {
-                return ParsedRow.error("Missing transaction date");
-            }
-            LocalDate date = parseDate(rawDate.trim());
-
-            // 2. Description
-            String rawDesc = getFieldValue(record, mapping.descriptionColumn());
-            if (rawDesc == null || rawDesc.isBlank()) {
-                rawDesc = "Imported Transaction";
-            }
-            String description = sanitizer.sanitize(rawDesc);
-
-            // 3. Merchant
-            String rawMerchant = getFieldValue(record, mapping.merchantColumn());
-            String merchant = rawMerchant != null && !rawMerchant.isBlank() ? sanitizer.sanitize(rawMerchant) : null;
-
-            // 4. Category
-            String rawCat = getFieldValue(record, mapping.categoryColumn());
-            String category = rawCat != null && !rawCat.isBlank() ? sanitizer.sanitize(rawCat) : null;
-
-            // 5. Amount & Direction
-            BigDecimal amount;
-            TransactionDirection direction;
-
-            if (mapping.debitColumn() != null || mapping.creditColumn() != null) {
-                String rawDebit = getFieldValue(record, mapping.debitColumn());
-                String rawCredit = getFieldValue(record, mapping.creditColumn());
-
-                BigDecimal debitVal = parseAmount(rawDebit);
-                BigDecimal creditVal = parseAmount(rawCredit);
-
-                if (debitVal != null && debitVal.compareTo(BigDecimal.ZERO) > 0) {
-                    amount = debitVal;
-                    direction = TransactionDirection.DEBIT;
-                } else if (creditVal != null && creditVal.compareTo(BigDecimal.ZERO) > 0) {
-                    amount = creditVal;
-                    direction = TransactionDirection.CREDIT;
-                } else {
-                    return ParsedRow.error("Row has no positive debit or credit amount");
-                }
-            } else {
-                String rawAmount = getFieldValue(record, mapping.amountColumn());
-                if (rawAmount == null || rawAmount.isBlank()) {
-                    return ParsedRow.error("Missing amount value");
-                }
-                BigDecimal rawNum = parseAmount(rawAmount);
-                if (rawNum == null || rawNum.compareTo(BigDecimal.ZERO) == 0) {
-                    return ParsedRow.error("Amount cannot be zero");
-                }
-                if (rawNum.compareTo(BigDecimal.ZERO) < 0) {
-                    amount = rawNum.abs();
-                    direction = TransactionDirection.DEBIT;
-                } else {
-                    amount = rawNum;
-                    direction = TransactionDirection.CREDIT;
-                }
-            }
-
-            return ParsedRow.success(date, description, merchant, amount.setScale(4, RoundingMode.HALF_UP), direction, category);
-
-        } catch (Exception e) {
-            return ParsedRow.error(e.getMessage());
-        }
+        if (!record.isConsistent()) return ParsedRow.error("Column count differs from the header. Quote amounts containing commas.");
+        var extras = StatementTableParser.extraColumns(record.getParser().getHeaderNames());
+        return StatementTableParser.parse(name -> name != null && record.isMapped(name) ? record.get(name) : null,
+                mapping, extras, sanitizer);
     }
 
     public LocalDate parseDate(String raw) {
-        for (DateTimeFormatter formatter : DATE_FORMATTERS) {
-            try {
-                return LocalDate.parse(raw, formatter);
-            } catch (DateTimeParseException ignored) {
-            }
-        }
-        throw new IllegalArgumentException("Unsupported date format: " + raw);
+        return StatementTableParser.date(raw);
     }
 
     public BigDecimal parseAmount(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        // Disarm and clean currency symbols, commas, quotes
-        String cleaned = raw.replaceAll("[^0-9.\\-+]", "");
-        if (cleaned.isBlank() || cleaned.equals("-") || cleaned.equals("+")) {
-            return null;
-        }
-        return new BigDecimal(cleaned);
-    }
-
-    private String getFieldValue(CSVRecord record, String colName) {
-        if (colName == null || colName.isBlank() || !record.isMapped(colName)) {
-            return null;
-        }
-        return record.get(colName);
-    }
-
-    private String findBestMatch(List<String> headers, List<String> keywords) {
-        // Pass 1: exact match
-        for (String keyword : keywords) {
-            for (String header : headers) {
-                if (header.equalsIgnoreCase(keyword)) {
-                    return header;
-                }
-            }
-        }
-        // Pass 2: substring match (skip short abbreviations like "cr" or "dr" to avoid false positives like "description")
-        for (String keyword : keywords) {
-            if (keyword.length() <= 2) continue;
-            for (String header : headers) {
-                if (header.toLowerCase().contains(keyword.toLowerCase())) {
-                    return header;
-                }
-            }
-        }
-        return null;
+        return StatementTableParser.amount(raw);
     }
 
     public record ParsedRow(
@@ -210,8 +113,14 @@ public class CsvParserService {
             BigDecimal amount,
             TransactionDirection direction,
             String categoryName,
-            String error
+            String error,
+            String currencyCode
     ) {
+        public ParsedRow(boolean valid, LocalDate date, String description, String merchant, BigDecimal amount,
+                         TransactionDirection direction, String categoryName, String error) {
+            this(valid, date, description, merchant, amount, direction, categoryName, error, null);
+        }
+
         public static ParsedRow success(LocalDate date, String description, String merchant,
                                         BigDecimal amount, TransactionDirection direction, String categoryName) {
             return new ParsedRow(true, date, description, merchant, amount, direction, categoryName, null);

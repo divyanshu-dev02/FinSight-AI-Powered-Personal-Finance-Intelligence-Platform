@@ -24,6 +24,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -599,6 +600,116 @@ class FinSightApplicationTests {
                 "skipDuplicates", true, "reviews", List.of(Map.of("rowNumber", 1, "saveRule", false))));
         mvc.perform(get("/api/v1/transactions").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].categoryId").doesNotExist());
+    }
+
+    @Test
+    void statementCurrencyMustMatchTheSelectedAccount() throws Exception {
+        String token = register("currency-review@example.test");
+        String account = account(token, "INR");
+        for (String statement : List.of(
+                "Date,Description,Debit,Currency\n2026-10-01,Tea,15,INR\n2026-10-02,Tea,10,USD",
+                "Date,Description,Debit\n2026-10-01,Tea,EUR 12.34")) {
+            var file = new MockMultipartFile("file", "currency.csv", "text/csv", statement.getBytes(StandardCharsets.UTF_8));
+            mvc.perform(multipart("/api/v1/transactions/import/preview").file(file)
+                            .param("accountId", account).param("includeAllRows", "true")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("CURRENCY_MISMATCH"));
+        }
+        mvc.perform(get("/api/v1/transactions/imports").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void fullStatementPreviewMatchesBothPagesAndPreservesExactAmountsWithoutSaving() throws Exception {
+        String token = register("full-statement-preview@example.test");
+        String account = account(token, "INR");
+        var csv = new StringBuilder("Date,Description,Debit,Credit\n");
+        for (int i = 1; i <= 25; i++) {
+            csv.append("2025-06-01,Tea stall ").append(i).append(",20,\n");
+        }
+        csv.append("""
+                2025-06-02,Deposit,,123456789012345.6789
+                invalid,Missing date,10,
+                2025-06-01,Tea stall 1,20.00,
+                """);
+
+        var first = preview(token, account, csv.toString());
+        assertThat(first.path("previewRows").size()).isEqualTo(25);
+        String next = mvc.perform(get("/api/v1/transactions/import/previews/{token}/rows", first.path("fileToken").asText())
+                        .param("page", "1").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var secondPage = json.readTree(next).path("data");
+        assertThat(secondPage.size()).isEqualTo(3);
+
+        var file = new MockMultipartFile("file", "review.csv", "text/csv", csv.toString().getBytes(StandardCharsets.UTF_8));
+        String body = mvc.perform(multipart("/api/v1/transactions/import/preview").file(file)
+                        .param("accountId", account).param("includeAllRows", "true")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var full = json.readTree(body).path("data");
+        assertThat(full.path("totalRows").asInt()).isEqualTo(28);
+        assertThat(full.path("validRows").asInt()).isEqualTo(26);
+        assertThat(full.path("errorRows").asInt()).isEqualTo(1);
+        assertThat(full.path("duplicateRows").asInt()).isEqualTo(1);
+        var rows = full.path("previewRows");
+        assertThat(rows.size()).isEqualTo(28);
+        for (int i = 0; i < rows.size(); i++) {
+            assertThat(rows.get(i)).isEqualTo(i < 25 ? first.path("previewRows").get(i) : secondPage.get(i - 25));
+        }
+        assertThat(rows.get(0).path("exactAmount").textValue()).isEqualTo("20.0000");
+        assertThat(rows.get(25).path("exactAmount").textValue()).isEqualTo("123456789012345.6789");
+        assertThat(rows.get(25).path("direction").asText()).isEqualTo("CREDIT");
+        assertThat(rows.get(26).hasNonNull("validationError")).isTrue();
+        assertThat(rows.get(26).hasNonNull("exactAmount")).isFalse();
+        assertThat(rows.get(27).path("duplicateReason").asText()).isEqualTo("IN_FILE");
+        assertThat(rows.get(27).path("exactAmount").textValue()).isEqualTo("20.0000");
+
+        mvc.perform(get("/api/v1/transactions").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.content").isEmpty());
+        mvc.perform(get("/api/v1/transactions/imports").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void statementConfirmationKeepsOnlySelectedMatchesAndRejectsInvalidOverrides() throws Exception {
+        String token = register("selective-statement-review@example.test");
+        String account = account(token, "INR");
+        datedExpense(token, account, "INR", "Bus", 15, "2025-06-02");
+        var preview = preview(token, account, """
+                Date,Description,Debit,Credit
+                2025-06-01,Tea,20,
+                2025-06-01,Tea,20,
+                2025-06-02,Bus,15,
+                2025-06-03,Snack,30,
+                2025-06-03,Snack,30,
+                invalid,Missing date,10,
+                """);
+        String fileToken = preview.path("fileToken").asText();
+        assertThat(preview.path("duplicateRows").asInt()).isEqualTo(3);
+        assertThat(preview.path("previewRows").get(1).path("duplicateReason").asText()).isEqualTo("IN_FILE");
+        assertThat(preview.path("previewRows").get(2).path("duplicateReason").asText()).isEqualTo("EXISTING");
+
+        for (int invalidRow : List.of(1, 6, 7)) {
+            mvc.perform(post("/api/v1/transactions/import/confirm")
+                            .header("Authorization", "Bearer " + token).contentType("application/json")
+                            .content(json.writeValueAsBytes(Map.of("fileToken", fileToken, "accountId", account,
+                                    "skipDuplicates", true, "keepDuplicateRows", List.of(2, invalidRow)))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/v1/transactions/imports").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+
+        var request = Map.of("fileToken", fileToken, "accountId", account,
+                "skipDuplicates", true, "keepDuplicateRows", List.of(2, 3));
+        var batch = confirm(token, request);
+        assertThat(batch.path("successfulRows").asInt()).isEqualTo(4);
+        assertThat(batch.path("duplicateRows").asInt()).isEqualTo(1);
+        assertThat(batch.path("failedRows").asInt()).isEqualTo(1);
+        assertThat(confirm(token, request).path("id")).isEqualTo(batch.path("id"));
+        assertThat(jdbc.sql("SELECT description FROM transactions WHERE account_id = :account")
+                .param("account", UUID.fromString(account)).query(String.class).list())
+                .containsExactlyInAnyOrder("Tea", "Tea", "Bus", "Bus", "Snack");
     }
 
     @Test

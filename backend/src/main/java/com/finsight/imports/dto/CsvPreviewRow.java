@@ -1,8 +1,10 @@
 package com.finsight.imports.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.finsight.transactions.entity.TransactionDirection;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -22,4 +24,11 @@ public record CsvPreviewRow(
     UUID suggestedCategoryId,
     String suggestedCategoryName,
     boolean savedRule
-) {}
+) {
+    // Keep the numeric field for existing clients. JSON numbers alone can lose precision in a browser.
+    @JsonProperty("exactAmount")
+    public String exactAmount() {
+        return validationError == null && amount != null
+                ? amount.setScale(4, RoundingMode.HALF_UP).toPlainString() : null;
+    }
+}
