@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
@@ -118,6 +118,11 @@ it('keeps ledger requests available without provider consent during a retry wind
     expect(post).toHaveBeenLastCalledWith('/copilot/chat', expect.objectContaining({
       question: 'How much did I spend this month?', consent: false,
     }), expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: /progress of my savings goals/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith('/copilot/chat', expect.objectContaining({
+      question: 'What is the progress of my savings goals?', consent: false,
+    }), expect.anything()));
   } finally {
     get.mockRestore();
     post.mockRestore();

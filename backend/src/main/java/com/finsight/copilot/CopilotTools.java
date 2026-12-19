@@ -262,6 +262,28 @@ class CopilotTools {
         return Map.of("filter", filter, "transactions", rows.stream().limit(12).toList(), "truncated", rows.size() > 12);
     }
 
+    // Only match complete, unfiltered requests. Named goals and multi-part prompts
+    // need interpretation and must not silently receive a different summary.
+    private static final Pattern SUMMARY = Pattern.compile(
+            "(?:(?:please )?(?:show(?: me)?|list|what are|what is|how are|give me) )?"
+            + "(?:the )?(?:progress of |progress on )?(?:all )?(?:my )?"
+            + "(?<area>(?:savings? )?goals(?: progress| doing)?|account balances?|"
+            + "(?:monthly )?budgets?(?: progress)?|upcoming bills and income|upcoming commitments)");
+
+    Optional<CitationBook> planningSummary(User user, CopilotAgent.Request request, LocalDate today) {
+        var match = SUMMARY.matcher(LedgerAnswers.normalize(request.question()));
+        if (!match.matches()) return Optional.empty();
+        String area = match.group("area");
+        String toolArea = area.contains("goals") ? "GOALS"
+                : area.contains("budget") ? "BUDGETS"
+                : area.startsWith("account") ? "ACCOUNTS" : "UPCOMING";
+        YearMonth month = request.month() == null ? YearMonth.from(today) : request.month();
+        if (month.getYear() < 1900 || month.getYear() > 9999) return Optional.empty();
+        var citations = new CitationBook();
+        plan(user, month, toolArea, citations);
+        return Optional.of(citations);
+    }
+
     private Object plan(User user, YearMonth month, String area, CitationBook citations) {
         if (month.getYear() < 1900 || month.getYear() > 9999) {
             throw new IllegalArgumentException("Invalid planning month");
@@ -403,6 +425,13 @@ class CopilotTools {
 
         void note(String source, String note) {
             notes.put(source, note);
+        }
+
+        List<Fact> summaryFacts() {
+            if (facts.size() > 8) {
+                note(facts.values().iterator().next().source(), "Showing the first 8 items. Open the source for the full list.");
+            }
+            return facts.values().stream().limit(8).toList();
         }
 
         List<Fact> directFacts() {
