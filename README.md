@@ -1,160 +1,169 @@
 # FinSight
 
-FinSight is a personal finance workspace that turns bank statements into
-spending charts, budgets, and insights you can trace back to individual
-transactions. Created and maintained independently by Divyanshu.
+FinSight helps you see where your money goes. Import a bank statement, explore spending by date, category or merchant, and open the transactions behind a chart. Use Copilot to ask questions about the same records.
 
-**[Launch FinSight](https://finsight-divyanshu.vercel.app/login)** ·
-[See features](#features) · [Run locally](#run-locally)
+**[Open FinSight](https://finsight-divyanshu.vercel.app/login)** · [Create an account](https://finsight-divyanshu.vercel.app/register) · [Try Copilot](#copilot) · [Run locally](#run-locally)
 
-## Live demo
+## Try the live demo
 
-1. Select **Auto-fill Demo Credentials**, then **Sign In** to open the
-   read-only workspace with sample data.
-2. On **Dashboard**, choose a date range in **Spending trend**.
-3. Select **View range transactions** to see the records behind the chart.
+1. Select **Auto-fill Demo Credentials**, then **Sign In**. The hosted demo uses a read-only workspace with sample records.
+2. Open **Dashboard → Spending trend**. Choose **1 month**, **3 months**, **6 months** or **Custom**. For custom dates, select both endpoints and apply them.
+3. Pick a currency and select **View range transactions** to check the total against the underlying expenses.
+4. Open **Copilot**, choose **English** or **हिन्दी**, select the same dates and tap **Spending** or **कुल खर्च**. Compare the amount for the same currency.
 
-[Create an account](https://finsight-divyanshu.vercel.app/register) to use your
-own workspace, or [open FinSight on Render](https://finsight-web-divyanshu.onrender.com/login).
-Both sites share a backend that may take time to wake up after inactivity.
+If a period has no records, try an earlier month. To import a statement or edit records, use your own account.
+
+[The Render frontend](https://finsight-web-divyanshu.onrender.com/login) and the Vercel site share the same API and database. After inactivity, the first sign-in or data request can take longer while the backend wakes up.
 
 ## Features
 
-| Area | What you can do |
+| Workspace | What you can do |
 | --- | --- |
-| Dashboard | Review balances and cash flow. Inspect spending by date, category, or merchant. |
-| Transactions | Search and filter records, record account activity, and export CSV. |
-| Statement imports | Preview CSV, Excel, and PDF statements and review possible duplicates and category suggestions before saving. |
-| Planning | Set budgets and savings goals. Track recurring bills and expected income. |
-| Spending brief and Copilot | Compare periods, spot potential recurring charges, and ask questions about your records. Conversational AI requires provider configuration and user consent. |
-| Appearance | Choose Light, Dark, or System from the theme picker on the sign-in page or in the workspace header. The picker also works with the keyboard. |
+| Dashboard | Review net worth, income, expenses and savings rate. Switch between spending bars and a running total. Explore categories, merchants and recent transactions. |
+| Accounts | Track balances across accounts and currencies. Review opening balances and archive inactive accounts. |
+| Transactions | Record income and expenses, search and filter entries, and export CSV. |
+| Statement imports | Preview CSV, Excel or PDF statements. Review column mappings, possible duplicates and category suggestions before confirming. |
+| Planning | Set monthly category budgets and savings goals. Track recurring bills and expected income, and link occurrences to recorded transactions. |
+| Spending brief | Compare periods and investigate changes or possible recurring charges. |
+| Copilot | Ask about your records in chat or select a guided question. Open source links to check the answer. |
+| Appearance | Choose Light, Dark or System from the sign-in page or workspace header. Dark mode includes distinct chart highlights, financial amount colors and an opaque mobile navigation bar. |
+
+### How the numbers work
+
+- **Account balance** equals opening balance plus credits minus debits.
+- **Spending** includes recorded debits from active accounts, excluding transfers. A refund recorded as a credit does not reduce gross spending.
+- **Net cash flow** equals recorded credits, including refunds, minus debits, excluding transfers. FinSight reports each currency separately in the spending chart and direct cash-flow answers.
+- **Date ranges** include both endpoints. The dashboard groups up to 31 days by day and longer ranges by calendar month, up to 366 days. The first and last months can be partial.
+- **Currency conversion** for consolidated dashboard figures uses a [fixed rate table](backend/src/main/java/com/finsight/analytics/service/CurrencyConversionService.java). Treat cross-currency figures as estimates.
+
+### Import a statement
+
+In **Transactions**, choose the destination account and upload a CSV, Excel (`.xlsx` or `.xls`) or PDF statement. You can use the [sample CSV](sample_statement.csv) to try the workflow. Review the preview before saving. Two similar purchases can both be legitimate.
+
+The upload limit is **10 MB per file** and the preview supports **10,000 rows**. Previews stay in server memory for up to 20 minutes and can expire on restart. If a confirmation is interrupted, check import history before uploading again.
+
+## Copilot
+
+**Guided questions** read the signed-in user's latest records directly. Choose a period, then tap spending, income, net cash flow, top merchants, spending by category, largest expense or expense count. Reopen the menu to ask another question with the same dates. These requests work without an AI key, provider consent or Groq quota.
+
+**Typed questions** support common English and Hindi phrases and some Hinglish. Try these examples with dates and names from your own records.
+
+| Ask | What to expect |
+| --- | --- |
+| How much have I spent in November 2026? | Spending totals by currency |
+| Spending by category from 2026-11-01 to 2026-11-30 | Highest-spend categories in that interval |
+| What was my largest expense last month? | Largest individual expense per currency |
+| Spending at "Cafe" last 30 days | Expenses matching the merchant name |
+| Spending on "Groceries" last month | Expenses in the named category |
+| Spending from account "Demo Everyday" this year | Spending from one account |
+| इस महीने कितना खर्च हुआ? | Month-to-date spending in Hindi |
+| Pichle mahine kitna kharcha hua? | Last month's spending |
+| What is the progress of my savings goals? | Saved, target and remaining amounts |
+
+Use one quoted filter at a time. Names match exactly, ignoring case. Relative dates use your account time zone. Typed summaries without dates use the selected statement month. Merchant and category rankings show up to five groups per currency, capped at 12 displayed rows.
+
+**Planning, balances and comparisons** includes shortcuts for account balances, savings goals, monthly budgets and upcoming bills and income. Budgets follow the selected month. Upcoming items cover today and the next 29 days.
+
+**Optional AI chat** handles broader questions with a configured provider and your consent. Enabling it allows FinSight to send conversation context and relevant financial data to the provider. Groq can return a usage limit even when its credentials are valid. The guided questions remain available during a cooldown. If a typed request is unsupported, try a narrower question or use the menu.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    V["Vercel frontend"] --> API["Spring Boot API · Render"]
-    R["Render frontend"] --> API
-    API --> DB[("PostgreSQL · Neon")]
-    API -.-> AI["Optional AI provider"]
+    Web["React web app · Vercel or Render"] -->|HTTPS| API["Spring Boot API · Render"]
+    API -->|Authenticated reads and writes| DB[("PostgreSQL · Neon")]
+    API -->|Supported questions| Ledger["Financial query engine"]
+    Ledger -->|Read-only queries| DB
+    API -.->|With consent| AI["Groq or OpenAI"]
 ```
 
-The Render Blueprint reads `render.yaml` from `main`. Only changes under
-`backend/` trigger a Git-based automatic backend build. Blueprint configuration
-changes still sync separately.
-
-The backend container caps the JVM heap relative to its memory limit and uses
-first-tier JIT compilation to reduce startup work on Render's low-CPU free
-tier. This trades some potential peak throughput for faster startup. Local
-development through Maven continues to use its normal JVM settings.
-
-For a local runtime-only image, build the executable JAR first and then use
-the root Dockerfile.
-
-```sh
-cd backend && ./mvnw verify && cd ..
-docker build -t finsight-backend-local .
-```
-
-The Render service builds its own JAR with `backend/Dockerfile`.
-
-Production PostgreSQL is hosted on Neon. Configure `SPRING_DATASOURCE_URL`
-with the TLS-enabled JDBC URL, plus `SPRING_DATASOURCE_USERNAME` and
-`SPRING_DATASOURCE_PASSWORD` in the Render backend's environment. Use the
-direct connection for Flyway migrations and database exports. Keep database
-archives and credentials outside Git. The local `DB_*` settings remain supported.
+| Layer | Implementation |
+| --- | --- |
+| [Frontend](frontend/src) | React 19, TypeScript, Vite, Tailwind CSS, React Router and TanStack Query |
+| [Backend](backend/src/main/java/com/finsight) | Java 21, Spring Boot, Spring Security, JWT, Spring Data JPA and JDBC |
+| [Database](backend/src/main/resources/db/migration) | PostgreSQL with versioned Flyway migrations. Hibernate schema generation is disabled. |
+| [Copilot](backend/src/main/java/com/finsight/copilot) | Direct financial queries, planning tools and optional provider-assisted answers |
+| Tests | JUnit, Testcontainers, Vitest and React Testing Library |
 
 ## Run locally
 
-FinSight uses React, TypeScript, Vite, and Tailwind CSS on the frontend, and
-Java 21, Spring Boot, and PostgreSQL on the backend.
+Install JDK 21, Node.js 20 or later, Docker with Compose, and Make. Run the following commands from the repository root. Local PostgreSQL uses its own Docker volume and does not synchronize with Neon.
 
-Install Java 21, Node.js 20 or later, Docker Compose, and Make. Clone the
-repository, open it in a terminal, and copy the environment template.
+### 1. Configure the backend
+
+For a new checkout, create the local environment file without replacing existing settings.
 
 ```sh
-cp .env.example .env
+test -f .env || cp .env.example .env
 ```
 
-Set `DB_PASSWORD` and a random `JWT_SECRET` of at least 32 bytes in `.env`.
-Start the infrastructure and backend.
+Set a private `DB_PASSWORD` and a random `JWT_SECRET` of at least 32 bytes in `.env`. If you already have a local database, keep its existing credentials. The local profile also reads `.env.copilot` and `.env.local`. Keep all credentials outside Git and out of frontend variables.
+
+### 2. Start the services
+
+Start Docker, then run the following in the first terminal.
 
 ```sh
 make dev-up
 make backend-run
 ```
 
-In a second terminal, install and start the frontend.
+Wait for the [backend health check](http://localhost:8080/actuator/health) to report `UP`. In a second terminal, install dependencies and start Vite.
 
 ```sh
-make frontend-install
+npm --prefix frontend ci
 make frontend-dev
 ```
 
-Open the [local app](http://localhost:5173).
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to port 8080. Register a local account or enable the optional demo below.
+
+To stop, press **Ctrl+C** in both terminals and run `make dev-down`. Avoid `make dev-reset` during normal development because it removes local database volumes.
 
 <details>
 <summary>Load local demo data</summary>
 
-Set
-`DEMO_LOGIN_ENABLED=true` and a private `DEMO_PASSWORD` of 16–72 UTF-8 bytes
-in `.env.local`. Restart the backend and run `make demo-seed` after migrations
-finish.
+Set `DEMO_LOGIN_ENABLED=true` and a private `DEMO_PASSWORD` of 16–72 UTF-8 bytes in `.env.local`. Restart the backend, wait for migrations to finish, then run `make demo-seed` from the repository root.
 
 </details>
 
 <details>
-<summary>Configure Copilot</summary>
+<summary>Enable optional AI chat</summary>
 
-The suggested questions work without a provider key or AI consent, including
-during a Groq cooldown. FinSight reads the signed-in user's records directly.
-Try “What is the progress of my savings goals?”, “Show my account balances”,
-“Show my budgets” or “Show upcoming bills and income”. Budgets use the
-selected month. Upcoming items cover today and the following 29 days.
-Open the source link for the full list when a summary is shortened.
+Set one provider in the backend environment or the ignored `.env.copilot` file and restart the backend.
 
-Choose English or Hindi in Copilot and pick a period, then a question.
-The menu reads the database with a fresh request and no AI conversation history.
-Typed questions also support common English, Hindi and some Hinglish phrases.
-For example, try the following.
-
-- How much have I spent in November 2026?
-- What was my largest expense last month?
-- Spending by category from 2026-11-01 to 2026-11-30
-- Spending at "Cafe" last 30 days
-- Spending on "Groceries" last month
-- Spending from account "Demo Everyday" this year
-- इस महीने कितना खर्च हुआ?
-
-Quoted names use exact case-insensitive matching. Use one filter at a time.
-Dates are inclusive. Explicit relative dates use the account owner's time zone.
-Without dates, the new summary queries use the selected statement month.
-Only active accounts are included. Transfers are excluded and currencies stay
-separate. Credits can include refunds. Net cash flow is credits minus debits.
-Merchant and category results show up to five groups per currency, with a
-12-row display cap. Limited results are not overall totals.
-
-Other questions can require provider consent and remain subject to provider
-limits. A configured provider alone does not guarantee available quota.
-
-Set one provider in the backend environment or in the ignored `.env.copilot`
-file for local development, then restart the backend.
-
-| Provider | Environment variables |
+| Provider | Settings |
 | --- | --- |
-| Groq | `COPILOT_PROVIDER=groq`, `COPILOT_GROQ_API_KEY` |
-| OpenAI | `COPILOT_PROVIDER=openai`, `COPILOT_OPENAI_API_KEY`, `COPILOT_OPENAI_MODEL` |
+| Groq | `COPILOT_PROVIDER=groq`, `COPILOT_GROQ_API_KEY` and optionally `COPILOT_GROQ_MODEL` |
+| OpenAI | `COPILOT_PROVIDER=openai`, `COPILOT_OPENAI_API_KEY` and `COPILOT_OPENAI_MODEL` |
+
+Verify the provider with a general question after enabling consent. A successful guided answer verifies the database path only.
 
 </details>
 
-<details>
-<summary>Run tests</summary>
+## Test and build
+
+Keep Docker running. Backend integration tests start an isolated PostgreSQL instance.
 
 ```sh
-make backend-test
+(cd backend && ./mvnw verify)
+npm --prefix frontend run typecheck
+npm --prefix frontend run lint
 npm --prefix frontend run test:run
+npm --prefix frontend run build
 ```
 
-The backend integration tests use Docker to start an isolated PostgreSQL instance.
+The [backend workflow](.github/workflows/backend-ci.yml) and [frontend workflow](.github/workflows/frontend-ci.yml) run on pull requests targeting `main` and pushes to `main`.
 
-</details>
+## Deployment
+
+- **Frontend** — Vercel and Render serve the web app. Set `VITE_API_BASE_URL` to the backend origin for a separately hosted static frontend. The API client appends `/api/v1`.
+- **Backend** — The [Render Blueprint](render.yaml) follows `main`. Changes under `backend/` trigger automatic API builds. Blueprint configuration syncs separately. The [backend Dockerfile](backend/Dockerfile) builds the JAR and uses a memory-aware heap cap and first-tier JIT compilation to reduce startup work on the free instance.
+- **Database** — Configure `SPRING_DATASOURCE_URL` with a TLS-enabled PostgreSQL JDBC URL, plus `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` on the backend. Use a direct Neon connection for migrations and database exports. Keep backups outside the repository and test restores in an isolated database.
+
+For a local runtime-only image, run the backend verification command above first, then build the [root Dockerfile](Dockerfile) with `docker build -t finsight-backend-local .`.
+
+After a release, check [API health](https://finsight-backend-xctn.onrender.com/actuator/health), sign in to the demo, and compare a guided answer with the same dashboard dates and currency. Verify optional AI chat separately.
+
+---
+
+Created and maintained independently by Divyanshu.
