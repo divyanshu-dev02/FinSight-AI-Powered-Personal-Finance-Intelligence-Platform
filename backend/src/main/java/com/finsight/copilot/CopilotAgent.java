@@ -88,11 +88,17 @@ class CopilotAgent {
     }
 
     Answer answer(User user, Request request) {
-        var verified = ledgerAnswers.answer(user, request, LocalDate.now(ZoneId.of(user.getTimeZone())));
+        LocalDate today = LocalDate.now(ZoneId.of(user.getTimeZone()));
+        var summary = tools.planningSummary(user, request, today);
+        if (summary.isPresent()) {
+            var citations = summary.get();
+            return renderFacts(citations.summaryFacts(), citations);
+        }
+        var verified = ledgerAnswers.answer(user, request, today);
         if (verified.isPresent()) return verified.get();
         if (!request.consent()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Try a supported spending question, or enable provider consent if AI chat is available.");
+                    "Try a suggested question, or enable provider consent if AI chat is available.");
         }
         String provider = providerName();
         if (!provider.equals(Objects.requireNonNullElse(request.provider(), "OpenAI"))) {
@@ -213,6 +219,7 @@ class CopilotAgent {
         StringBuilder answer = new StringBuilder();
         for (var fact : facts) {
             if (answer.length() + fact.text().length() > CopilotReply.MAX_ANSWER_LENGTH - 200) {
+                answer.append("\nMore items are available in the linked view.");
                 break;
             }
             if (!answer.isEmpty()) answer.append('\n');

@@ -13,6 +13,10 @@ const suggestions = [
   'How much did I spend this month?',
   'Compare spending this month with last month',
   'How much did I spend on groceries last month?',
+  'What is the progress of my savings goals?',
+  'Show my account balances',
+  'Show my budgets',
+  'Show upcoming bills and income',
 ];
 
 export function CopilotChat({ month, comparable }: { month: string; comparable: boolean }) {
@@ -77,10 +81,10 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
           setError(undefined);
         } else if (response?.status === 400 && response.data?.error?.code === 'COPILOT_UNAVAILABLE' && !allowProvider) {
           setError(retryAt
-            ? 'This question needs AI chat. Wait for the retry time or try one of the spending questions below.'
+            ? 'This question needs AI chat. Wait for the retry time or try a suggested question.'
             : availability.data?.available
               ? `This question needs ${provider}. Check the consent box above, then select Send again.`
-              : 'AI chat is unavailable. Try asking about spending this month, a month-to-month comparison, or groceries last month.');
+              : 'AI chat is unavailable. Try a suggested question.');
         } else {
           setError(response?.data?.error?.message ?? 'Copilot could not answer right now. Try again.');
         }
@@ -103,8 +107,8 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
       {availability.isError && <p role="alert" className="text-sm text-slate-700">
         Could not check AI chat availability. <button type="button" className="text-blue-700 underline" onClick={() => void availability.refetch()}>Retry</button>
       </p>}
-      {availability.data?.available === false && <p className="text-sm text-slate-700">Ask a supported spending question directly from your ledger. AI chat is unavailable.</p>}
-      {!turns.length && !pending && (
+      {availability.data?.available === false && <p className="text-sm text-slate-700">Use the suggested questions to check your records. AI chat is unavailable.</p>}
+      {(!turns.length || retryAt) && !pending && (
         <div className="flex flex-wrap gap-2">
           {suggestions.map(question => (
             <button key={question} type="button" onClick={() => setInput(question)}
@@ -151,7 +155,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
         {retryAt && (
           <p role="status" className="text-sm text-slate-700">
             Groq’s usage limit was reached. AI chat can be retried at {new Date(retryAt).toLocaleTimeString()}.
-            Supported spending questions still work here.
+            The suggested questions still work without AI.
           </p>
         )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

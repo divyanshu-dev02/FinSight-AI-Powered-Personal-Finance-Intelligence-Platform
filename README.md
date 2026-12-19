@@ -106,6 +106,16 @@ finish.
 <details>
 <summary>Configure Copilot</summary>
 
+The suggested questions work without a provider key or AI consent, including
+during a Groq cooldown. FinSight reads the signed-in user's records directly.
+Try “What is the progress of my savings goals?”, “Show my account balances”,
+“Show my budgets” or “Show upcoming bills and income”. Budgets use the
+selected month. Upcoming items cover today and the following 29 days.
+Open the source link for the full list when a summary is shortened.
+
+Other questions can require provider consent and remain subject to provider
+limits. A configured provider alone does not guarantee available quota.
+
 Set one provider in the backend environment or in the ignored `.env.copilot`
 file for local development, then restart the backend.
 

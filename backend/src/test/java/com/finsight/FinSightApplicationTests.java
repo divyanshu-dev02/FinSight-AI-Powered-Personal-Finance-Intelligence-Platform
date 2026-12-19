@@ -261,6 +261,37 @@ class FinSightApplicationTests {
     }
 
     @Test
+    void planningSummariesArePrivateAndWorkWithoutProviderQuota() throws Exception {
+        String owner = register("summary-owner@example.test");
+        String other = register("summary-other@example.test");
+        create("/api/v1/planning/goals", owner, Map.of("name", "Travel", "currency", "INR",
+                "targetAmount", 5000, "savedAmount", 1000.25), null);
+        String question = "What is the progress of my savings goals?";
+        String result = summaryAnswer(owner, question, true);
+        assertThat(result).contains("Travel", "INR 3999.75 remaining", "/planning?month=2025-06");
+        assertThat(summaryAnswer(other, question, false)).contains("No savings goals").doesNotContain("Travel");
+        assertThat(summaryAnswer(owner, "Show my account balances", false)).contains("No active accounts");
+        assertThat(summaryAnswer(owner, "Show my budgets", false)).contains("No budgets were found for 2025-06");
+        assertThat(summaryAnswer(owner, "Show upcoming bills and income", false)).contains("No outstanding scheduled items");
+        mvc.perform(post("/api/v1/copilot/chat").header("Authorization", "Bearer " + owner)
+                        .contentType("application/json").content(json.writeValueAsBytes(
+                                Map.of("question", "Show my goals in USD", "consent", false))))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(copilotModel);
+    }
+
+    private String summaryAnswer(String token, String question, boolean consent) throws Exception {
+        return summaryAnswer(token, question, consent, "2025-06");
+    }
+
+    private String summaryAnswer(String token, String question, boolean consent, String month) throws Exception {
+        return mvc.perform(post("/api/v1/copilot/chat").header("Authorization", "Bearer " + token)
+                        .contentType("application/json").content(json.writeValueAsBytes(
+                                Map.of("question", question, "consent", consent, "month", month))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
     void conversationalCopilotLooksUpOnlyOwnerDataAndResolvesOnlyRealSources() throws Exception {
         String owner = register("agent-owner@example.test");
         String other = register("agent-other@example.test");
@@ -608,6 +639,11 @@ class FinSightApplicationTests {
                 .andExpect(jsonPath("$.data.occurrences[0].amount").value(125))
                 .andExpect(jsonPath("$.data.occurrences[0].transactionId").doesNotExist())
                 .andExpect(jsonPath("$.data.occurrences[1].direction").value("CREDIT"));
+
+        assertThat(summaryAnswer(owner, "Show my budgets", false, month.toString()))
+                .contains("INR 90 spent of INR 250, remaining INR 160");
+        assertThat(summaryAnswer(owner, "Show upcoming bills and income", false))
+                .contains("Weekly groceries", "INR 125", "Payday", "INR 500");
 
         String occurrence = "/api/v1/planning/commitments/" + commitmentId + "/occurrences/" + today;
         mvc.perform(get(occurrence + "/candidates").header("Authorization", "Bearer " + owner))

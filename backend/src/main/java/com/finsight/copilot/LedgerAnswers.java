@@ -82,7 +82,7 @@ class LedgerAnswers {
         return label + " (" + start + " to " + end + ")\n" + amounts;
     }
 
-    private static String normalize(String question) {
+    static String normalize(String question) {
         return question.toLowerCase(Locale.ROOT).strip().replaceAll("[?!.]+$", "").strip().replaceAll("\\s+", " ");
     }
 
