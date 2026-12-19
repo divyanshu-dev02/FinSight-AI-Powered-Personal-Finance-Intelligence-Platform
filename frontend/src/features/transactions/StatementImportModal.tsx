@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiResponse } from '@/lib/api';
 import { Link } from 'react-router-dom';
@@ -6,23 +6,10 @@ import { Category, FinancialAccount } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
-interface CsvPreviewRow {
-  rowNumber: number;
-  date?: string;
-  description?: string;
-  merchant?: string;
-  amount?: number;
-  direction?: 'DEBIT' | 'CREDIT';
-  categoryName?: string;
-  duplicate: boolean;
-  validationError?: string;
-  normalizedMerchant?: string;
-  duplicateReason?: 'IN_FILE' | 'EXISTING';
-  matchingTransactionId?: string;
-  suggestedCategoryId?: string;
-  suggestedCategoryName?: string;
-  savedRule: boolean;
-}
+import { ChartNoAxesCombined, FileSpreadsheet, FileText, UploadCloud } from 'lucide-react';
+import { checkBalances, defaults, filterStatement, money, prepareRows, units } from './statementAnalysis';
+import type { CsvPreviewRow, Filters, RowReview } from './statementAnalysis';
+import { StatementReport } from './StatementReport';
 
 interface CsvColumnMapping {
   dateColumn?: string;
@@ -59,12 +46,6 @@ interface ImportBatch {
   rejectionDetails?: { rowNumber: number; message: string }[];
 }
 
-interface RowReview {
-  rowNumber: number;
-  categoryId?: string;
-  saveRule: boolean;
-}
-
 interface StatementImportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -82,7 +63,13 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
   const [page, setPage] = useState(0);
   const [batch, setBatch] = useState<ImportBatch>();
   const [skipDuplicates, setSkipDuplicates] = useState(true);
-  const [previewFilter, setPreviewFilter] = useState<'ALL' | 'DUPLICATES' | 'UNCATEGORIZED' | 'ERRORS'>('ALL');
+  const [filters, setFilters] = useState<Filters>(defaults);
+  const [balances, setBalances] = useState({ opening: '', closing: '' });
+  const [keep, setKeep] = useState<Set<number>>(new Set());
+  const update = (patch: Partial<Filters>) => {
+    setPage(0);
+    setFilters(current => ({ ...current, ...patch }));
+  };
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Fetch accounts for account selector
@@ -105,16 +92,17 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
     queryFn: async () => (await api.get<ApiResponse<ImportBatch[]>>('/transactions/imports')).data.data,
     enabled: isOpen && step === 'HISTORY',
   });
-  const additionalRows = useQuery({
-    queryKey: ['statement-preview', previewData?.fileToken, page],
-    queryFn: async ({ signal }) => (await api.get<ApiResponse<CsvPreviewRow[]>>(
-      `/transactions/import/previews/${previewData?.fileToken}/rows`, { params: { page }, signal }
-    )).data.data,
-    enabled: isOpen && step === 'PREVIEW' && !!previewData && page > 0,
-    retry: false,
-  });
-  const pageRows = page === 0 ? previewData?.previewRows ?? [] : additionalRows.data ?? [];
-  const currency = accounts?.find(account => account.id === selectedAccountId)?.currency;
+  const account = accounts?.find(item => item.id === selectedAccountId);
+  const rows = useMemo(() => prepareRows(previewData?.previewRows ?? [], reviews, categories ?? [],
+    skipDuplicates, keep), [previewData, reviews, categories, skipDuplicates, keep]);
+  const balanceCheck = useMemo(() => account && checkBalances(rows, balances.opening, balances.closing, account.currency),
+    [rows, balances, account]);
+  const selection = useMemo(() => filterStatement(rows, filters), [rows, filters]);
+  const pages = Math.max(1, Math.ceil(selection.rows.length / 25));
+  const currentPage = Math.min(page, pages - 1);
+  const pageRows = selection.rows.slice(currentPage * 25, (currentPage + 1) * 25);
+  const included = rows.filter(row => row.included).length;
+  const uncategorized = rows.filter(row => !row.validationError && row.uncategorized).length;
 
   const getFileFormat = (file: File | null) => {
     if (!file) return null;
@@ -128,6 +116,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
   const fileFormat = getFileFormat(selectedFile);
 
   const previewMutation = useMutation({
+    gcTime: 0,
     mutationFn: async () => {
       if (!selectedFile || !selectedAccountId) {
         throw new Error('Please select a target account and a statement file');
@@ -135,8 +124,9 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('accountId', selectedAccountId);
-      if (pdfPassword.trim()) {
-        formData.append('password', pdfPassword.trim());
+      formData.append('includeAllRows', 'true');
+      if (fileFormat === 'PDF' && pdfPassword) {
+        formData.append('password', pdfPassword);
       }
 
       const res = await api.post<ApiResponse<CsvPreviewResponse>>(
@@ -147,10 +137,19 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
       return res.data.data;
     },
     onSuccess: (data) => {
+      if (data.previewRows.length !== data.totalRows || data.previewRows.some(row =>
+        !row.validationError && (!row.date || !row.direction || !units(row.exactAmount ?? '')))) {
+        setErrorMessage('This preview is incomplete. Refresh FinSight and try the upload again.');
+        return;
+      }
+      setBalances({ opening: '', closing: '' });
       setPreviewData(data);
       setPage(0);
       setReviews({});
-      setPreviewFilter('ALL');
+      setFilters(defaults);
+      setSkipDuplicates(true);
+      setKeep(new Set());
+      setShowPassword(false);
       setPdfPassword('');
       setStep('PREVIEW');
       setErrorMessage(null);
@@ -169,13 +168,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
         accountId: selectedAccountId,
         mapping: previewData.suggestedMapping,
         skipDuplicates,
-        reviews: Object.values(reviews),
+        keepDuplicateRows: skipDuplicates ? [...keep] : [],
+        reviews: Object.values(reviews).filter(review => rows[review.rowNumber - 1]?.included),
       };
       const res = await api.post<ApiResponse<ImportBatch>>('/transactions/import/confirm', payload);
       return res.data.data;
     },
     onSuccess: (data) => {
       setBatch(data);
+      setBalances({ opening: '', closing: '' });
+      setPreviewData(null);
+      previewMutation.reset();
+      setSelectedFile(null);
       setErrorMessage(null);
       void queryClient.invalidateQueries({ queryKey: ['statement-import-history'] });
       void queryClient.invalidateQueries({ queryKey: ['copilot-spending'] });
@@ -196,13 +200,27 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
+      const file = e.target.files[0];
+      if (file.size > 10 * 1024 * 1024 || getFileFormat(file) === 'UNKNOWN') {
+        setSelectedFile(null);
+        setErrorMessage('Use a PDF, Excel or delimited text file up to 10 MB.');
+        e.target.value = '';
+        return;
+      }
+      setSelectedFile(file);
+      setPdfPassword('');
+      setShowPassword(false);
       setErrorMessage(null);
     }
   };
 
   const handleReset = () => {
     setStep('UPLOAD');
+    previewMutation.reset();
+    setBalances({ opening: '', closing: '' });
+    setShowPassword(false);
+    setKeep(new Set());
+    setFilters(defaults);
     setSelectedFile(null);
     setPdfPassword('');
     setPreviewData(null);
@@ -215,18 +233,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-      <div role="dialog" aria-modal="true" aria-labelledby="statement-import-title" className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-2xl border border-gray-100 transition-all">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4 backdrop-blur-xs">
+      <div role="dialog" aria-modal="true" aria-labelledby="statement-import-title" className="w-full max-w-4xl max-h-[94dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-5 sm:px-6 shadow-2xl border border-gray-100">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 bg-white py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
-              ⚡
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
+              <ChartNoAxesCombined size={22} aria-hidden="true" />
             </div>
             <div>
-              <h3 id="statement-import-title" className="text-lg font-bold text-gray-900">Import statement</h3>
+              <h3 id="statement-import-title" className="text-lg font-bold text-gray-900">{step === 'PREVIEW' ? 'Statement report' : 'Analyze a statement'}</h3>
               <p className="text-xs text-gray-500">
-                Upload bank statements in any format: PDF (including password-protected), Excel (.xlsx/.xls), or CSV.
+                {step === 'PREVIEW' ? account?.name + ' · Unsaved preview' : 'Explore payments before deciding what to import.'}
               </p>
             </div>
           </div>
@@ -248,7 +266,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
         )}
 
         {(step === 'UPLOAD' || step === 'SUCCESS') && (
-          <button type="button" onClick={() => { setStep('HISTORY'); setErrorMessage(null); }}
+          <button type="button" disabled={previewMutation.isPending} onClick={() => { setStep('HISTORY'); setErrorMessage(null); }}
             className="mt-4 text-sm font-semibold text-blue-700 underline">
             View import history
           </button>
@@ -284,7 +302,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
 
         {/* STEP 1: UPLOAD */}
         {step === 'UPLOAD' && (
-          <div className="mt-5 space-y-4">
+          <fieldset disabled={previewMutation.isPending} className="mt-5 min-w-0 space-y-4">
             {/* Target Account Picker */}
             <div>
               <label htmlFor="statement-target-account" className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
@@ -296,7 +314,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 onChange={(e) => setSelectedAccountId(e.target.value)}
                 className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-medium text-gray-800 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
               >
-                <option value="">Select destination account for imported transactions</option>
+                <option value="">Choose an account in the statement currency</option>
                 {accounts?.map((acc) => (
                   <option key={acc.id} value={acc.id}>
                     {acc.name} ({formatCurrency(acc.currentBalance, acc.currency)})
@@ -305,15 +323,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               </select>
             </div>
 
-            {/* Drag & Drop File Selector */}
+            <p className="text-xs leading-5 text-gray-600">
+              Use a single account and currency. Numeric dates are day first or ISO. For best results, export separate debit and credit columns or include DR/CR.
+            </p>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
                 Bank Statement Document
               </label>
               <div className="mt-1.5 flex justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50/50 px-6 pt-6 pb-6 hover:border-blue-400 hover:bg-blue-50/30 transition-all cursor-pointer">
-                <div className="space-y-2 text-center">
+                <div className="min-w-0 space-y-2 text-center">
                   <div className="text-4xl">
-                    {fileFormat === 'PDF' ? '📑' : fileFormat === 'EXCEL' ? '📊' : fileFormat === 'CSV' ? '📋' : '📂'}
+                    {fileFormat === 'PDF' ? <FileText className="mx-auto text-blue-600" /> : fileFormat
+                      ? <FileSpreadsheet className="mx-auto text-blue-600" /> : <UploadCloud className="mx-auto text-blue-600" size={32} />}
                   </div>
                   <div className="flex flex-col items-center text-sm text-gray-600">
                     <label className="relative cursor-pointer rounded-lg font-semibold text-blue-600 hover:text-blue-700 focus-within:outline-none">
@@ -325,10 +346,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                         className="sr-only"
                       />
                     </label>
-                    <p className="text-xs text-gray-400 mt-1">Supports PDF, Excel (.xlsx, .xls), CSV, TSV up to 10MB</p>
+                    <p className="text-xs text-gray-400 mt-1">Text PDF, Excel (.xlsx, .xls), CSV or delimited TSV/TXT · 10 MB · 10,000 rows</p>
                   </div>
                   {selectedFile && (
-                    <div className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
+                    <div className="inline-flex max-w-full break-all items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
                       <span>✓ {selectedFile.name}</span>
                       <span className="text-[10px] bg-blue-200 px-1.5 py-0.5 rounded uppercase">
                         {fileFormat}
@@ -339,7 +360,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               </div>
             </div>
 
-            {/* Conditional Password Input for Protected PDFs */}
+            <p className="text-xs leading-5 text-gray-600">
+              Scans and some PDF layouts cannot be read reliably. Compare the row count and amounts with your original.
+              FinSight processes your file on the server. The preview expires after 20 minutes. No transactions are saved until you confirm.
+            </p>
             {fileFormat === 'PDF' && (
               <div className="rounded-xl bg-amber-50/70 p-4 border border-amber-200/80 space-y-2">
                 <div className="flex items-center justify-between">
@@ -363,7 +387,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   className="block w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
                 <p className="text-[11px] text-amber-800">
-                  Tip: Indian banks often password-protect statements with your PAN (uppercase) + Date of Birth (DDMMYYYY) or account number.
+                  Enter the password provided by your bank. It is used to open this PDF.
                 </p>
               </div>
             )}
@@ -379,7 +403,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               </button>
               <button
                 type="button"
-                disabled={!selectedFile || !selectedAccountId || previewMutation.isPending}
+                disabled={!selectedFile || !account || fileFormat === 'UNKNOWN' || previewMutation.isPending}
                 onClick={() => previewMutation.mutate()}
                 className="action-button action-primary"
               >
@@ -387,151 +411,62 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 Parse & Preview Statement
               </button>
             </div>
-          </div>
+          </fieldset>
         )}
 
-        {/* STEP 2: PREVIEW & CONFIRM */}
-        {step === 'PREVIEW' && previewData && (() => {
-          const isUncategorized = (row: CsvPreviewRow) => {
-            const review = reviews[row.rowNumber];
-            return review
-              ? !review.categoryId
-              : !row.savedRule && (!row.categoryName || row.categoryName.trim().toLowerCase() === 'uncategorized');
-          };
-          const uncategorizedCount = pageRows.filter(row => !row.validationError && isUncategorized(row)).length;
-
-          const filteredRows = pageRows.filter((row) => {
-            if (previewFilter === 'DUPLICATES') return row.duplicate;
-            if (previewFilter === 'UNCATEGORIZED') return !row.validationError && isUncategorized(row);
-            if (previewFilter === 'ERRORS') return !!row.validationError;
-            return true;
-          });
-
-          return (
-            <div className="mt-5 space-y-4">
-              {/* Metric badges / Filter tabs */}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-center">
-                <button
-                  type="button"
-                  onClick={() => setPreviewFilter('ALL')}
-                  className={`rounded-xl p-3 border text-center transition-all cursor-pointer ${
-                    previewFilter === 'ALL'
-                      ? 'bg-blue-50 border-blue-300 ring-2 ring-blue-200'
-                      : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
-                  }`}
-                >
-                  <p className="text-xs text-gray-500 font-medium">All Rows</p>
-                  <p className="text-xl font-extrabold text-gray-900 mt-0.5">{previewData.totalRows}</p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFilter('DUPLICATES')}
-                  className={`rounded-xl p-3 border text-center transition-all cursor-pointer ${
-                    previewFilter === 'DUPLICATES'
-                      ? 'bg-amber-100 border-amber-400 ring-2 ring-amber-300'
-                      : previewData.duplicateRows > 0
-                      ? 'bg-amber-50 border-amber-200 hover:bg-amber-100/60'
-                      : 'bg-gray-50 border-gray-200 opacity-60'
-                  }`}
-                >
-                  <p className="text-xs text-amber-700 font-medium">Duplicates</p>
-                  <p className="text-xl font-extrabold text-amber-800 mt-0.5">{previewData.duplicateRows}</p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFilter('UNCATEGORIZED')}
-                  className={`rounded-xl p-3 border text-center transition-all cursor-pointer ${
-                    previewFilter === 'UNCATEGORIZED'
-                      ? 'bg-purple-100 border-purple-400 ring-2 ring-purple-300'
-                      : uncategorizedCount > 0
-                      ? 'bg-purple-50 border-purple-200 hover:bg-purple-100/60'
-                      : 'bg-gray-50 border-gray-200 opacity-60'
-                  }`}
-                >
-                  <p className="text-xs text-purple-700 font-medium">Uncategorized</p>
-                  <p className="text-xl font-extrabold text-purple-800 mt-0.5">{uncategorizedCount}</p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFilter('ERRORS')}
-                  className={`rounded-xl p-3 border text-center transition-all cursor-pointer ${
-                    previewFilter === 'ERRORS'
-                      ? 'bg-red-100 border-red-400 ring-2 ring-red-300'
-                      : previewData.errorRows > 0
-                      ? 'bg-red-50 border-red-200 hover:bg-red-100/60'
-                      : 'bg-gray-50 border-gray-200 opacity-60'
-                  }`}
-                >
-                  <p className="text-xs text-red-700 font-medium">Errors</p>
-                  <p className="text-xl font-extrabold text-red-800 mt-0.5">{previewData.errorRows}</p>
+        {step === 'PREVIEW' && previewData && account && (
+          <div className="mt-4 space-y-4">
+            <StatementReport rows={rows} matches={selection.rows} filters={filters}
+              currency={account.currency} update={update} error={selection.error}
+              balanceMessage={balanceCheck?.message} />
+            <details className="rounded-xl border border-gray-200 p-3 text-sm">
+              <summary className="cursor-pointer font-semibold">Check bank balances · optional</summary>
+              <p className="mt-2 text-xs leading-5 text-gray-600">
+                Enter the opening and closing balances printed on the bank statement in {account.currency}.
+                This uses all valid rows, including matches, regardless of filters. Equal balances can still hide offsetting errors.
+              </p>
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                {(['opening', 'closing'] as const).map(key => (
+                  <label key={key} className="min-w-0 flex-1 basis-32 text-xs">
+                    {key === 'opening' ? 'Opening balance' : 'Closing balance'}
+                    <input type="text" value={balances[key]} className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+                      onChange={event => setBalances({ ...balances, [key]: event.target.value })} />
+                  </label>
+                ))}
+                <button type="button" className="action-button action-quiet" onClick={() => setBalances({ opening: '', closing: '' })}>
+                  Clear balances
                 </button>
               </div>
-
-              {/* Duplicate Warning Review Banner */}
-              {previewData.duplicateRows > 0 && (
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-3">
-                  <span className="text-lg leading-none">⚠️</span>
-                  <div className="text-xs text-amber-900 space-y-1">
-                    <p className="font-bold">
-                      {previewData.duplicateRows} Potential Duplicate{previewData.duplicateRows > 1 ? 's' : ''} Detected
-                    </p>
-                    <p className="text-amber-800">
-                      These rows share a date, amount, direction, and description with an existing transaction or another row in this file.
-                      {skipDuplicates ? ' They will be safely skipped during import.' : '  Matching rows will be kept.'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Uncategorized Informational Banner */}
-              {uncategorizedCount > 0 && (
-                <div className="rounded-xl bg-purple-50 border border-purple-200 p-3.5 flex items-start gap-3">
-                  <span className="text-lg leading-none">🏷️</span>
-                  <div className="text-xs text-purple-900 space-y-1">
-                    <p className="font-bold">
-                      {uncategorizedCount} Uncategorized Transaction{uncategorizedCount > 1 ? 's' : ''}
-                    </p>
-                    <p className="text-purple-800">
-                      Choose a category or leave them uncategorized. Saved merchant rules apply automatically unless you override them.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Duplicate policy checkbox */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={skipDuplicates}
-                    onChange={(e) => setSkipDuplicates(e.target.checked)}
-                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
-                  />
-                  Skip rows with matching transactions
+            </details>
+            {balanceCheck && <p role="status" className={'text-sm font-semibold ' + (balanceCheck.matches ? 'text-emerald-700' : 'text-rose-700')}>
+              {balanceCheck.message}
+            </p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-4">
+              <h4 className="font-bold">Payment history · {selection.rows.length} rows</h4>
+              {uncategorized > 0 && <button type="button" className="text-xs font-semibold text-blue-700 underline"
+                onClick={() => update({ ...defaults, review: 'uncategorized' })}>
+                Review {uncategorized} uncategorized
+              </button>}
+            </div>
+            {previewData.duplicateRows > 0 && (
+              <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                <p>Matches share a date, amount, direction and description. Repeated purchases can be legitimate. Keep them individually below.</p>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={skipDuplicates} disabled={confirmMutation.isPending}
+                    onChange={e => setSkipDuplicates(e.target.checked)} />
+                  Skip matches unless individually kept
                 </label>
-                {previewFilter !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewFilter('ALL')}
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
-                  >
-                    Reset page filter
-                  </button>
-                )}
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>Page {page + 1} of {Math.max(1, Math.ceil(previewData.totalRows / 25))}</span>
-                <div className="flex gap-3">
-                  <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="text-blue-700 underline disabled:text-slate-400">Previous</button>
-                  <button type="button" disabled={(page + 1) * 25 >= previewData.totalRows} onClick={() => setPage(page + 1)} className="text-blue-700 underline disabled:text-slate-400">Next</button>
-                </div>
+            )}
+            {pages > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>Page {currentPage + 1} of {pages}</span>
+              <div className="flex gap-3">
+                <button type="button" disabled={!currentPage} onClick={() => setPage(currentPage - 1)} className="action-button action-secondary">Previous</button>
+                <button type="button" disabled={currentPage + 1 >= pages} onClick={() => setPage(currentPage + 1)} className="action-button action-secondary">Next</button>
               </div>
-              {page > 0 && additionalRows.isPending && <p role="status">Loading statement rows…</p>}
-              {page > 0 && additionalRows.isError && <p role="alert">Could not load this page. <button type="button" className="underline" onClick={() => void additionalRows.refetch()}>Retry</button></p>}
-
+            </div>}
               {/* Statement rows */}
-              <div className="max-h-96 overflow-auto rounded-xl border border-gray-200">
+              <div key={currentPage} className="statement-rows max-h-[60vh] overflow-auto rounded-xl border border-gray-200">
                 <table className="min-w-full divide-y divide-gray-200 text-xs">
                   <thead className="bg-gray-50 text-gray-600 uppercase tracking-wider text-left font-semibold sticky top-0">
                     <tr>
@@ -544,15 +479,15 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 bg-white">
-                    {filteredRows.length === 0 ? (
+                    {pageRows.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="text-center py-8 text-gray-400">
                           No transactions found matching this filter.
                         </td>
                       </tr>
                     ) : (
-                      filteredRows.map((row) => {
-                        const uncategorized = isUncategorized(row);
+                      pageRows.map((row) => {
+                        const uncategorized = row.uncategorized;
                         const review = reviews[row.rowNumber];
                         return (
                           <tr
@@ -565,7 +500,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                             <td className="px-3.5 py-2.5 text-gray-700 whitespace-nowrap">
                               {row.date ? formatDate(row.date) : '—'}
                             </td>
-                            <td className="px-3.5 py-2.5 text-gray-900 font-medium truncate max-w-xs">
+                            <td className="px-3.5 py-2.5 text-gray-900 font-medium break-words max-w-xs">
                               {row.description}
                               {row.normalizedMerchant && <span className="block text-slate-500">{row.normalizedMerchant}</span>}
                               {row.validationError && <span className="block whitespace-normal text-red-700">{row.validationError}</span>}
@@ -575,7 +510,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                 <div className="min-w-44 space-y-1">
                                   <select
                                     aria-label={`Category for row ${row.rowNumber}`}
-                                    disabled={(skipDuplicates && row.duplicate) || confirmMutation.isPending}
+                                    disabled={!row.included || confirmMutation.isPending}
                                     className="w-full rounded border border-slate-300 px-2 py-1"
                                     value={review
                                       ? review.categoryId ?? ''
@@ -590,16 +525,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                       });
                                     }}
                                   >
-                                    <option value="original">{row.categoryName || 'Default category'}</option>
+                                    <option value="original">{row.savedRule ? 'Use saved rule' : row.categoryName || 'Default category'}</option>
                                     <option value="">Uncategorized</option>
                                     {categories?.filter(category => category.type === (row.direction === 'CREDIT' ? 'INCOME' : 'EXPENSE'))
                                       .map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
                                   </select>
+                                  {row.uncategorized && row.group !== 'Uncategorized' &&
+                                    <p className="text-slate-600">{row.group}</p>}
                                   {row.suggestedCategoryName && (
                                     <p className="text-slate-600">{row.savedRule ? 'Saved rule' : 'Suggested'} · {row.suggestedCategoryName}</p>
                                   )}
                                   {row.suggestedCategoryId && !row.savedRule && !row.categoryName && !review && (
-                                    <button type="button" disabled={confirmMutation.isPending || (skipDuplicates && row.duplicate)}
+                                    <button type="button" disabled={confirmMutation.isPending || !row.included}
                                       className="text-blue-700 underline disabled:text-slate-400"
                                       onClick={() => setReviews(current => ({
                                         ...current, [row.rowNumber]: { rowNumber: row.rowNumber, categoryId: row.suggestedCategoryId, saveRule: false },
@@ -610,7 +547,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                   {row.normalizedMerchant && review?.categoryId && (
                                     <label className="flex items-start gap-1">
                                       <input type="checkbox" checked={review.saveRule}
-                                        disabled={confirmMutation.isPending || (skipDuplicates && row.duplicate)}
+                                        disabled={confirmMutation.isPending || !row.included}
                                         onChange={event => setReviews(current => ({
                                           ...current, [row.rowNumber]: { ...review, saveRule: event.target.checked },
                                         }))} />
@@ -621,9 +558,9 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                               )}
                             </td>
                             <td className="px-3.5 py-2.5 font-bold text-right whitespace-nowrap">
-                              {row.amount ? (
-                                <span className={row.direction === 'CREDIT' ? 'text-emerald-600' : 'text-gray-900'}>
-                                  {row.direction === 'CREDIT' ? '+' : '-'} {formatCurrency(row.amount, currency)}
+                              {row.amount !== null ? (
+                                <span className={row.direction === 'CREDIT' ? 'text-emerald-700' : 'text-rose-700'}>
+                                  {row.direction === 'CREDIT' ? '+' : '-'} {money(row.amount, account.currency)}
                                 </span>
                               ) : '—'}
                             </td>
@@ -645,6 +582,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                   Valid
                                 </span>
                               )}
+                              {row.duplicate && skipDuplicates && (
+                                <label className="flex items-center justify-center gap-2">
+                                  <input type="checkbox" checked={keep.has(row.rowNumber)} disabled={confirmMutation.isPending}
+                                    onChange={() => setKeep(current => {
+                                      const next = new Set(current);
+                                      if (next.has(row.rowNumber)) next.delete(row.rowNumber);
+                                      else next.add(row.rowNumber);
+                                      return next;
+                                    })} />
+                                  Keep row {row.rowNumber}
+                                </label>
+                              )}
                               {row.matchingTransactionId && (
                                 <Link to={`/transactions?evidence=${row.matchingTransactionId}`}
                                   target="_blank" rel="noopener" className="block text-blue-700 underline">View match</Link>
@@ -658,10 +607,16 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 </table>
               </div>
 
+              <p className="rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">
+                <strong>Ready to import {included} of {rows.length} rows into {account.name}.</strong>{' '}
+                Filters only change the report. Confirmation covers the whole file with your duplicate choices.
+                Close the preview to leave without importing.
+                {balanceCheck?.matches === false && <strong className="block text-rose-700">Review or clear the bank balances to continue.</strong>}
+              </p>
               <div className="flex justify-between gap-3 pt-4 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setStep('UPLOAD')}
+                  onClick={() => { setStep('UPLOAD'); setErrorMessage(null); setPreviewData(null); previewMutation.reset(); }}
                   disabled={confirmMutation.isPending}
                   className="action-button action-secondary"
                 >
@@ -669,7 +624,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 </button>
                 <button
                   type="button"
-                  disabled={confirmMutation.isPending || previewData.totalRows === previewData.errorRows}
+                  disabled={confirmMutation.isPending || !included || !!selection.error || balanceCheck?.matches === false}
                   onClick={() => confirmMutation.mutate()}
                   className="action-button action-primary"
                 >
@@ -677,9 +632,8 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   Confirm import
                 </button>
               </div>
-            </div>
-          );
-        })()}
+          </div>
+        )}
 
         {/* STEP 3: SUCCESS */}
         {step === 'SUCCESS' && (

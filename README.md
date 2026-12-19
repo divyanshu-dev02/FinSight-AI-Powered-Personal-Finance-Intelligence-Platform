@@ -22,7 +22,7 @@ If a period has no records, try an earlier month. To import a statement or edit 
 | Dashboard | Review net worth, income, expenses and savings rate. Switch between spending bars and a running total. Explore categories, merchants and recent transactions. |
 | Accounts | Track balances across accounts and currencies. Review opening balances and archive inactive accounts. |
 | Transactions | Record income and expenses, search and filter entries, and export CSV. |
-| Statement imports | Preview CSV, Excel or PDF statements. Review column mappings, possible duplicates and category suggestions before confirming. |
+| Statement analysis | Search a full statement, compare months and see which payments add up. Check balances, print a report and review possible duplicates before saving. |
 | Planning | Set monthly category budgets and savings goals. Track recurring bills and expected income, and link occurrences to recorded transactions. |
 | Spending brief | Compare periods and investigate changes or possible recurring charges. |
 | Copilot | Ask about your records in chat or select a guided question. Open source links to check the answer. |
@@ -38,9 +38,27 @@ If a period has no records, try an earlier month. To import a statement or edit 
 
 ### Import a statement
 
-In **Transactions**, choose the destination account and upload a CSV, Excel (`.xlsx` or `.xls`) or PDF statement. You can use the [sample CSV](sample_statement.csv) to try the workflow. Review the preview before saving. Two similar purchases can both be legitimate.
+Open **Transactions → Analyze or import statement**, select an account in the statement currency and choose **Parse & Preview Statement**. Try the [six-month INR sample](sample_spending.csv) without saving anything. Close the preview when you are finished.
 
-The upload limit is **10 MB per file** and the preview supports **10,000 rows**. Previews stay in server memory for up to 20 minutes and can expire on restart. If a confirmation is interrupted, check import history before uploading again.
+1. **Statement** includes all valid rows from the file, including possible matches. Invalid rows are excluded. Compare the counts and totals with your original. The optional balance check uses opening balance + credits − debits across the whole file, even when you filter. A match cannot detect errors that cancel out.
+2. Tap a month, category or payee to see its payments. Search descriptions or combine direction, date and amount limits. Both endpoints are inclusive. Filters run before pagination. The monthly average includes only months with records in the selection, including months with credits alone.
+3. **Small payments** starts at 100 units of the selected currency, inclusive. Tea, coffee and possible transfer groups can overlap. A UPI label alone does not establish a transfer. Debits include withdrawals and transfers. Refunds appear as credits. Estimated categories are keyword suggestions for analysis only.
+4. Choose **Print / Save PDF** to export the current selection. The report can include sensitive descriptions and payee names. The preview runs on the FinSight server and in your browser without sending statement data to Groq.
+5. **Proposed import** reflects duplicate choices. A matching account, date, amount, direction and normalized description can represent a genuine repeat purchase. Use **Keep row** for individual matches. Only **Confirm import** writes transactions, using the entire file with your duplicate choices, regardless of report filters. Check import history if confirmation is interrupted.
+
+The synthetic sample contains 32 rows. With no filters, debits are ₹6,841.75, credits are ₹72,075.25 and net change is +₹65,233.50. An opening balance of ₹1,000 gives a closing balance of ₹66,233.50. The 15 debits up to ₹100 total ₹580.50. Try keeping the second ₹25 chai payment on 2 December and compare the proposed totals on an empty account.
+
+#### Supported statement layouts
+
+| File | What the reader expects |
+| --- | --- |
+| UTF-8 CSV, TSV or delimited TXT | Comma, tab or semicolon. Put the header within the first 50 lines. Prefer date, description and separate debit/credit fields. A single amount requires an explicit direction, DR/CR or sign. |
+| Excel (`.xlsx`, `.xls`) | One statement sheet, with the header in the first 50 rows. Export values instead of formulas. For a single numeric amount column without a direction, negative values establish the signed convention. |
+| Text PDF, including password-protected files | Up to 500 pages. Dated single-line entries with decimal amounts and clear DR/CR markers or supported debit, credit and balance columns. Scans, wrapped text and unfamiliar layouts may omit entries or fail review. Prefer a bank CSV or Excel export when available. |
+
+Use day-first dates or ISO dates. Two-digit years mean 2000–2099. Use one currency per statement. FinSight rejects recognized currency mismatches and assumes the account currency where none is identified. The parser tests cover synthetic HDFC-, ICICI- and SBI-style examples. Individual exports vary by bank and account.
+
+The upload limit is **10 MB per file** and **10,000 rows**. Previews expire after 20 minutes and can become unavailable earlier on restart or eviction. Existing API clients receive 25 preview rows by default. The web app requests the entire preview with `includeAllRows=true` and sums the four-decimal `exactAmount` strings using scaled integers.
 
 ## Copilot
 

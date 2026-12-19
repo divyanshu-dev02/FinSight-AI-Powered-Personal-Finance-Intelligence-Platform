@@ -42,7 +42,7 @@ import java.util.*;
 public class ImportService {
 
     private static final int PAGE_SIZE = 25;
-    private static final int MAX_ROWS = 10_000;
+    static final int MAX_ROWS = 10_000;
     private static final Duration PREVIEW_TTL = Duration.ofMinutes(20);
 
     private final CsvParserService parserService;
@@ -68,11 +68,12 @@ public class ImportService {
         this.json = json;
     }
 
-    public CsvPreviewResponse generatePreview(MultipartFile file, UUID accountId, User user, String password) {
+    public CsvPreviewResponse generatePreview(MultipartFile file, UUID accountId, User user, String password,
+                                              boolean includeAllRows) {
         if (file.isEmpty()) {
             throw new BusinessException("EMPTY_FILE", "Uploaded statement file is empty");
         }
-        accountService.findAccountOrThrow(accountId, user);
+        var account = accountService.findAccountOrThrow(accountId, user);
 
         try {
             byte[] bytes = file.getBytes();
@@ -89,7 +90,7 @@ public class ImportService {
                     : new CsvColumnMapping("Date", "Description", "Merchant", "Amount", null, null, "Category", "AUTO");
             List<ParsedRow> rows = csv ? parseCsv(bytes, mapping)
                     : parserFactory.getParser(format).parse(new ByteArrayInputStream(bytes), password);
-            checkRowLimit(rows);
+            checkStatement(rows, account.getCurrency());
             UUID token = UUID.randomUUID();
             List<CsvPreviewRow> reviewRows = describe(rows, user, accountId);
             int errors = (int) reviewRows.stream().filter(row -> row.validationError() != null).count();
@@ -99,11 +100,13 @@ public class ImportService {
             remember(token, preview);
 
             return new CsvPreviewResponse(token.toString(), preview.fileName(), fileHash, headers,
-                    mapping, page(reviewRows, 0), rows.size(), rows.size() - errors - duplicates, duplicates, errors);
+                    mapping, includeAllRows ? reviewRows : page(reviewRows, 0), rows.size(),
+                    rows.size() - errors - duplicates, duplicates, errors);
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {
-            throw new BusinessException("STATEMENT_PARSE_FAILED", "Failed to parse statement: " + exception.getMessage());
+            throw new BusinessException("STATEMENT_PARSE_FAILED",
+                    "Could not read this statement. Try a CSV export with date, description and debit/credit columns.");
         }
     }
 
@@ -140,7 +143,14 @@ public class ImportService {
                 throw new BusinessException("STATEMENT_PARSE_FAILED", "The statement could not be read with this mapping.");
             }
         }
-        checkRowLimit(rows);
+        checkStatement(rows, account.getCurrency());
+        Set<Integer> keep = Objects.requireNonNullElse(request.keepDuplicateRows(), Set.of());
+        for (int number : keep) {
+            if (remapped || !request.skipDuplicates() || number < 1 || number > rows.size()
+                    || !preview.reviewRows().get(number - 1).duplicate()) {
+                throw new BusinessException("INVALID_REVIEW", "Only flagged matches can be kept individually.");
+            }
+        }
         Map<Integer, RowReview> reviews = new HashMap<>();
         for (RowReview review : Objects.requireNonNullElse(request.reviews(), List.<RowReview>of())) {
             if (review.rowNumber() > rows.size() || reviews.putIfAbsent(review.rowNumber(), review) != null) {
@@ -172,7 +182,7 @@ public class ImportService {
                 continue;
             }
             Match key = match(row);
-            if (!seen.add(key) && request.skipDuplicates()) {
+            if (!seen.add(key) && request.skipDuplicates() && !keep.contains(index + 1)) {
                 skipped++;
                 continue;
             }
@@ -296,9 +306,16 @@ public class ImportService {
         return description == null ? "" : description.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
-    private static void checkRowLimit(List<ParsedRow> rows) {
+    private static void checkStatement(List<ParsedRow> rows, String currency) {
+        if (rows.isEmpty()) {
+            throw new BusinessException("NO_TRANSACTIONS", "No transaction rows found. Try a tabular bank export.");
+        }
         if (rows.size() > MAX_ROWS) {
             throw new BusinessException("TOO_MANY_ROWS", "Split the statement into files with 10,000 rows or fewer.");
+        }
+        if (rows.stream().anyMatch(row -> row.currencyCode() != null && !currency.equalsIgnoreCase(row.currencyCode()))) {
+            throw new BusinessException("CURRENCY_MISMATCH",
+                    "Use a single currency matching the selected account. Statement amounts are not converted.");
         }
     }
 
