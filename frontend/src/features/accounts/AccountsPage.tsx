@@ -153,7 +153,7 @@ export function AccountsPage() {
       </div>
 
       {/* Account Balance Summary Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-slate-800 p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+      <div className="account-overview rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-slate-800 p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-blue-200">Total Net Account Equity</p>
           <h3 className="text-3xl font-black tracking-tight mt-1">

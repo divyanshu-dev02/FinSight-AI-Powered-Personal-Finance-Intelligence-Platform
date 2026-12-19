@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ChevronDown, Send } from 'lucide-react';
+import { QuestionMenu } from './QuestionMenu';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
@@ -10,7 +12,6 @@ type Reply = { answer: string; sources: Source[] };
 type Turn = Reply & { question: string };
 
 const suggestions = [
-  'How much did I spend this month?',
   'Compare spending this month with last month',
   'How much did I spend on groceries last month?',
   'What is the progress of my savings goals?',
@@ -24,6 +25,8 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
     queryKey: ['copilot-status'],
     queryFn: async ({ signal }) => (await api.get<ApiResponse<ChatStatus>>('/copilot/status', { signal })).data.data,
   });
+  const [hindi, setHindi] = useState(false);
+  const [menu, setMenu] = useState(true);
   const [input, setInput] = useState('');
   const [consentedProvider, setConsentedProvider] = useState<string>();
   const provider = availability.data?.provider;
@@ -32,6 +35,8 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState<string>();
   const [retryAt, setRetryAt] = useState<number>();
+  const latest = useRef<HTMLElement>(null);
+  useEffect(() => { latest.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns]);
   const controller = useRef<AbortController>(null);
 
   useEffect(() => () => { controller.current?.abort(); }, []);
@@ -46,6 +51,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
     controller.current?.abort();
     controller.current = null;
     setTurns([]);
+    setMenu(true);
     setInput('');
     setPending(undefined);
     setError(undefined);
@@ -53,15 +59,18 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const question = input.trim();
+    await ask(input.trim());
+  }
+
+  async function ask(question: string, direct = false) {
     if (!question || controller.current) return;
-    const allowProvider = consent && !retryAt;
+    const allowProvider = !direct && consent && !retryAt;
     const request = new AbortController();
     controller.current = request;
     setPending(question);
     setError(undefined);
     try {
-      const history = turns.slice(-6).flatMap(turn => [
+      const history = direct ? [] : turns.slice(-6).flatMap(turn => [
         { role: 'user', content: turn.question },
         { role: 'assistant', content: turn.answer },
       ]);
@@ -70,17 +79,19 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
       }, { signal: request.signal });
       if (!request.signal.aborted) {
         setTurns(current => [...current, { question, ...data.data }]);
-        setInput('');
+        setMenu(false);
+        if (!direct) setInput('');
       }
     } catch (failure) {
       if (!request.signal.aborted) {
         const response = isAxiosError<ApiResponse<unknown>>(failure) ? failure.response : undefined;
         const seconds = Number(response?.headers['retry-after']);
         if (response?.status === 429 && Number.isInteger(seconds) && seconds > 0 && seconds <= 86_400) {
+          setMenu(true);
           setRetryAt(Date.now() + seconds * 1000);
           setError(undefined);
         } else if (response?.status === 400 && response.data?.error?.code === 'COPILOT_UNAVAILABLE' && !allowProvider) {
-          setError(retryAt
+          setError(hindi ? 'कृपया सूची से प्रश्न चुनें या AI चैट चालू करें।' : retryAt
             ? 'This question needs AI chat. Wait for the retry time or try a suggested question.'
             : availability.data?.available
               ? `This question needs ${provider}. Check the consent box above, then select Send again.`
@@ -98,29 +109,19 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
   }
 
   return (
-    <section aria-labelledby="copilot-chat-title" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+    <section aria-labelledby="copilot-chat-title" className="copilot-chat space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="copilot-chat-title" className="text-lg font-bold text-slate-900">Chat with Copilot</h2>
-        {(turns.length > 0 || pending) && <button type="button" onClick={clear} className="text-sm font-semibold text-blue-700 underline">New chat</button>}
+        <h2 id="copilot-chat-title" className="text-lg font-bold text-slate-900">{hindi ? 'अपने रिकॉर्ड से पूछें' : 'Ask about your money'}</h2>
+        {(turns.length > 0 || pending) && <button type="button" onClick={clear} className="text-sm font-semibold text-blue-700 underline">{hindi ? 'नई बातचीत' : 'New chat'}</button>}
       </div>
       {availability.isPending && <p role="status" className="text-sm text-slate-600">Checking chat availability…</p>}
       {availability.isError && <p role="alert" className="text-sm text-slate-700">
         Could not check AI chat availability. <button type="button" className="text-blue-700 underline" onClick={() => void availability.refetch()}>Retry</button>
       </p>}
       {availability.data?.available === false && <p className="text-sm text-slate-700">Use the suggested questions to check your records. AI chat is unavailable.</p>}
-      {(!turns.length || retryAt) && !pending && (
-        <div className="flex flex-wrap gap-2">
-          {suggestions.map(question => (
-            <button key={question} type="button" onClick={() => setInput(question)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
-              {question}
-            </button>
-          ))}
-        </div>
-      )}
       <div role="log" aria-label="Copilot conversation" className="space-y-4">
         {turns.map((turn, index) => (
-          <article key={index} className="space-y-3">
+          <article ref={index === turns.length - 1 ? latest : undefined} key={index} className="space-y-3">
             <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-blue-50 px-4 py-2 text-sm text-slate-900">
               <span className="sr-only">You: </span>{turn.question}
             </p>
@@ -139,18 +140,53 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
             </div>
           </article>
         ))}
-        {pending && <p className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />Checking your question…</p>}
+        {pending && <p className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />{hindi ? 'जाँच रहे हैं…' : 'Checking your question…'}</p>}
       </div>
-      <form className="grid gap-3" onSubmit={event => void submit(event)}>
-        <label className="grid gap-1 text-sm font-medium">
-          {turns.length ? 'Ask a follow-up' : 'Ask a question'}
-          <textarea rows={2} value={input} onChange={event => setInput(event.target.value)} maxLength={1800}
-            disabled={!!pending} placeholder="How much did I spend on groceries last month?"
-            className="min-w-0 resize-y rounded-lg border border-slate-300 px-3 py-2" />
+      {turns.length > 0 && (
+        <button type="button" aria-controls="copilot-options" aria-expanded={menu} disabled={!!pending}
+          onClick={() => setMenu(value => !value)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-blue-700">
+          {hindi ? 'प्रश्न, तारीख और भाषा' : 'Questions, dates & language'}
+          <ChevronDown aria-hidden size={16} className={menu ? 'rotate-180' : ''} />
+        </button>
+      )}
+      <div id="copilot-options" hidden={!menu}>
+        <QuestionMenu busy={!!pending} hindi={hindi} changeLanguage={setHindi} ask={q => void ask(q, true)} />
+        {!hindi && <details open={!!retryAt} className="mt-2 text-sm text-slate-700">
+          <summary className="cursor-pointer py-2 font-medium text-blue-700">Planning, balances and comparisons</summary>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map(question => (
+              <button key={question} type="button" disabled={!!pending} onClick={() => void ask(question, true)}
+                className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm text-slate-800 hover:border-blue-500">
+                {question}
+              </button>
+            ))}
+          </div>
+        </details>}
+      </div>
+      <form className="grid min-w-0 gap-3" onSubmit={event => void submit(event)}>
+        <div className="copilot-composer flex min-w-0 items-end gap-2 rounded-2xl border border-slate-300 bg-white p-2 focus-within:border-blue-500">
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">
+          {hindi ? 'अपना प्रश्न पूछें' : turns.length ? 'Ask a follow-up' : 'Ask a question'}</span>
+          <textarea rows={2} onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }} value={input} onChange={event => setInput(event.target.value)} maxLength={1800}
+            disabled={!!pending} placeholder={hindi ? 'इस महीने कितना खर्च हुआ?' : 'Example: Spending at "Cafe" last month'}
+            className="block w-full resize-y rounded-xl border-0 bg-transparent px-2 py-2 text-base sm:text-sm" />
         </label>
+        <button type="submit" disabled={!input.trim() || !!pending}
+          aria-label={hindi ? 'भेजें' : 'Send'} className="action-button action-primary min-h-11 min-w-11 shrink-0 justify-center">
+          <Send size={17} aria-hidden /><span className="hidden sm:inline">{hindi ? 'भेजें' : 'Send'}</span>
+        </button>
+        </div>
         {availability.data?.available && <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={consent} disabled={!!pending} onChange={event => setConsentedProvider(event.target.checked ? provider : undefined)} />
-          Enable AI chat. Allow Copilot to send this conversation and the financial data needed to answer to {provider}.
+          {hindi ? `AI चैट चालू करें। इस बातचीत और ज़रूरी वित्तीय जानकारी को ${provider} को भेजने की अनुमति दें।`
+            : `Enable AI chat. Allow Copilot to send this conversation and the financial data needed to answer to ${provider}.`}
         </label>}
         {retryAt && (
           <p role="status" className="text-sm text-slate-700">
@@ -159,10 +195,6 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
           </p>
         )}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={!input.trim() || !!pending}
-          className="action-button action-primary w-fit">
-          {pending ? 'Checking…' : 'Send'}
-        </button>
       </form>
     </section>
   );

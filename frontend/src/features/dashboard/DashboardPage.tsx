@@ -29,10 +29,10 @@ function monthLabel(month: string) {
 }
 
 const metricDefinitions = [
-  { label: 'Net worth', key: 'totalNetWorth', icon: Wallet, tone: 'blue', detail: 'Assets minus liabilities' },
-  { label: 'Income', key: 'totalIncome', icon: ArrowDownLeft, tone: 'green', detail: 'Money in this month' },
-  { label: 'Expenses', key: 'totalExpense', icon: ArrowUpRight, tone: 'orange', detail: 'Money out this month' },
-  { label: 'Savings rate', key: 'savingsRatePercentage', icon: Target, tone: 'purple', detail: 'Share of income saved' },
+  { label: 'Net worth', key: 'totalNetWorth', icon: Wallet, tone: 'metric-blue', detail: 'Assets minus liabilities' },
+  { label: 'Income', key: 'totalIncome', icon: ArrowDownLeft, tone: 'metric-green', detail: 'Money in this month' },
+  { label: 'Expenses', key: 'totalExpense', icon: ArrowUpRight, tone: 'metric-orange', detail: 'Money out this month' },
+  { label: 'Savings rate', key: 'savingsRatePercentage', icon: Target, tone: 'metric-purple', detail: 'Share of income saved' },
 ] as const;
 
 export function DashboardPage() {
@@ -104,7 +104,7 @@ export function DashboardPage() {
             const favorableChange = key === 'totalExpense' ? (change ?? 0) < 0 : (change ?? 0) > 0;
             return (
               <div className="metric-card" key={key}>
-                <dt><span className={`metric-icon metric-${tone}`}><Icon size={18} aria-hidden="true" /></span>{label}</dt>
+                <dt><span className={`metric-icon ${tone}`}><Icon size={18} aria-hidden="true" /></span>{label}</dt>
                 <dd className="metric-value"><span className={amountTone}>
                   {value == null ? '—' : key === 'savingsRatePercentage' ? `${value}%` : `${sign}${formatCurrency(value, currency)}`}
                 </span></dd>
