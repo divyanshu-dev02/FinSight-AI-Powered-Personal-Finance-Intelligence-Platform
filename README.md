@@ -113,6 +113,27 @@ Try “What is the progress of my savings goals?”, “Show my account balances
 selected month. Upcoming items cover today and the following 29 days.
 Open the source link for the full list when a summary is shortened.
 
+Choose English or Hindi in Copilot and pick a period, then a question.
+The menu reads the database with a fresh request and no AI conversation history.
+Typed questions also support common English, Hindi and some Hinglish phrases.
+For example, try the following.
+
+- How much have I spent in November 2026?
+- What was my largest expense last month?
+- Spending by category from 2026-11-01 to 2026-11-30
+- Spending at "Cafe" last 30 days
+- Spending on "Groceries" last month
+- Spending from account "Demo Everyday" this year
+- इस महीने कितना खर्च हुआ?
+
+Quoted names use exact case-insensitive matching. Use one filter at a time.
+Dates are inclusive. Explicit relative dates use the account owner's time zone.
+Without dates, the new summary queries use the selected statement month.
+Only active accounts are included. Transfers are excluded and currencies stay
+separate. Credits can include refunds. Net cash flow is credits minus debits.
+Merchant and category results show up to five groups per currency, with a
+12-row display cap. Limited results are not overall totals.
+
 Other questions can require provider consent and remain subject to provider
 limits. A configured provider alone does not guarantee available quota.
 

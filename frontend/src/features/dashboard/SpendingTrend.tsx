@@ -75,7 +75,7 @@ function CumulativeShape({ values, ceiling }: { values: number[]; ceiling: numbe
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32 sm:h-40">
       <div className="absolute inset-0 bg-blue-50" style={{ clipPath: `polygon(${points.join(', ')}, 100% 100%, 0 100%)` }} />
-      <div className="absolute inset-0 bg-blue-600" style={{ clipPath: `polygon(${line.join(', ')})` }} />
+      <div className="trend-line absolute inset-0 bg-blue-600" style={{ clipPath: `polygon(${line.join(', ')})` }} />
     </div>
   );
 }

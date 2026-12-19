@@ -118,8 +118,8 @@ it('keeps ledger requests available without provider consent during a retry wind
     expect(post).toHaveBeenLastCalledWith('/copilot/chat', expect.objectContaining({
       question: 'How much did I spend this month?', consent: false,
     }), expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: /Questions, dates/ }));
     fireEvent.click(screen.getByRole('button', { name: /progress of my savings goals/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(post).toHaveBeenLastCalledWith('/copilot/chat', expect.objectContaining({
       question: 'What is the progress of my savings goals?', consent: false,
     }), expect.anything()));
@@ -145,6 +145,33 @@ it('answers a spending question from the ledger when the provider is unavailable
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('link', { name: 'Grocery receipt' })).toHaveAttribute('href', '/transactions?evidence=receipt');
     expect(post).toHaveBeenCalledWith('/copilot/chat', expect.objectContaining({ consent: false }), expect.anything());
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
+
+it('sends guided Hindi questions with inclusive dates without sharing history or using AI', async () => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async path => ({
+    data: { data: path === '/copilot/status' ? { available: true, provider: 'Groq' } : { current: [], previous: [], evidence: [] } },
+  }));
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { answer: 'खर्च · INR 90', sources: [] } } });
+  try {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CopilotPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Enable AI chat/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+    fireEvent.change(screen.getByLabelText('अवधि'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('शुरू'), { target: { value: '2025-06-01' } });
+    expect(screen.getByRole('button', { name: 'कुल खर्च' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('अंत'), { target: { value: '2025-06-30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'कुल खर्च' }));
+    expect(await screen.findByText(/INR 90/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'प्रश्न, तारीख और भाषा' }));
+    expect(screen.getByLabelText('शुरू')).toHaveValue('2025-06-01');
+    expect(screen.getByLabelText('अंत')).toHaveValue('2025-06-30');
+    expect(post).toHaveBeenCalledWith('/copilot/chat', expect.objectContaining({
+      question: 'कुल खर्च 2025-06-01 to 2025-06-30', consent: false, history: [],
+    }), expect.anything());
   } finally {
     get.mockRestore();
     post.mockRestore();

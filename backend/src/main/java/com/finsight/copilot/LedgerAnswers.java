@@ -27,7 +27,10 @@ class LedgerAnswers {
 
     private final TransactionRepository transactions;
 
-    LedgerAnswers(TransactionRepository transactions) {
+    private final FinanceQuestions questions;
+
+    LedgerAnswers(TransactionRepository transactions, FinanceQuestions questions) {
+        this.questions = questions;
         this.transactions = transactions;
     }
 
@@ -46,7 +49,7 @@ class LedgerAnswers {
             }
             compare = true;
         }
-        if (!compare && !groceries && !TOTAL.matcher(question).matches()) return Optional.empty();
+        if (!compare && !groceries && !TOTAL.matcher(question).matches()) return questions.answer(user, request, today);
 
         YearMonth current = YearMonth.from(today);
         SpendingPeriods periods = SpendingPeriods.comparable(current, today);
@@ -86,7 +89,7 @@ class LedgerAnswers {
         return question.toLowerCase(Locale.ROOT).strip().replaceAll("[?!.]+$", "").strip().replaceAll("\\s+", " ");
     }
 
-    private static String money(String currency, BigDecimal amount) {
+    static String money(String currency, BigDecimal amount) {
         var exact = amount.stripTrailingZeros();
         return currency + " " + exact.setScale(Math.max(2, exact.scale())).toPlainString();
     }

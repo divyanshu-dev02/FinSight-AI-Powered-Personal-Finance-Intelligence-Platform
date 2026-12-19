@@ -125,6 +125,36 @@ class FinSightApplicationTests {
     }
 
     @Test
+    void localFinanceQuestionsUseFreshScopedRecordsAndExactDecimals() throws Exception {
+        String owner = register("questions-a@example.test");
+        String other = register("questions-b@example.test");
+        String inr = account(owner, "INR");
+        String usd = account(owner, "USD");
+        datedExpense(other, account(other, "INR"), "INR", "Private", 999, "2024-02-01");
+        datedExpense(owner, inr, "INR", "Cafe", 20, "2024-02-01");
+        datedExpense(owner, usd, "USD", "Books", 5, "2024-02-29");
+        datedExpense(owner, inr, "INR", "Outside", 75, "2024-03-01");
+        String prompt = "How much have I spent in February 2024?";
+        assertThat(ledgerChat(owner, prompt).path("answer").asText())
+                .contains("INR 20.00", "USD 5.00").doesNotContain("999", "75.00");
+        datedExpense(owner, inr, "INR", "Cafe", 20, "2024-02-01");
+        create("/api/v1/transactions", owner, Map.of("accountId", inr, "direction", "CREDIT",
+                "currency", "INR", "amount", new java.math.BigDecimal("43.1250"),
+                "description", "Credit", "transactionDate", "2024-02-29"), "id");
+        assertThat(ledgerChat(owner, prompt).path("answer").asText()).contains("INR 40.00");
+        assertThat(ledgerChat(owner, "Show net cash flow between 2024-02-01 and 2024-02-29")
+                .path("answer").asText()).contains("INR 3.125", "USD -5.00");
+        assertThat(ledgerChat(owner, "What was my largest expense in Feb 2024?").path("answer").asText())
+                .contains("Cafe", "INR 20.00").doesNotContain("40.00");
+        assertThat(ledgerChat(owner, "कुल आय 2024-02").path("answer").asText()).contains("कुल जमा", "INR 43.125");
+        assertThat(ledgerChat(owner, "Spending at \"Cafe\" 2024-02").path("answer").asText())
+                .contains("INR 40.00").doesNotContain("USD");
+        assertThat(ledgerChat(owner, "Spending 2024-02-30 to 2024-03-10").path("answer").asText())
+                .contains("Check your dates");
+        verifyNoInteractions(copilotModel);
+    }
+
+    @Test
     void spendingTrendAndDrilldownUseTheSameOwnerMonthsAndCurrencies() throws Exception {
         String owner = register("trend-owner@example.test");
         String other = register("trend-other@example.test");
@@ -152,6 +182,11 @@ class FinSightApplicationTests {
                 .andExpect(status().isCreated());
         jdbc.sql("UPDATE financial_accounts SET is_active = false WHERE id = CAST(:id AS uuid)").param("id", archived).update();
 
+        assertThat(ledgerChat(owner, "Top merchants in October 2025").path("answer").asText())
+                .contains("Last day · INR 110.00", "Last day Market · INR 25.00")
+                .doesNotContain("Archived", "Private", "Refund", "INR 5.00");
+        assertThat(ledgerChat(owner, "Spending by category in October 2025").path("answer").asText())
+                .contains("Groceries · INR 25.00", "Uncategorized · INR 110.00");
         mvc.perform(get("/api/v1/dashboard/spending-trend").header("Authorization", "Bearer " + owner)
                         .param("month", "2025-10"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.buckets.length()").value(3))
