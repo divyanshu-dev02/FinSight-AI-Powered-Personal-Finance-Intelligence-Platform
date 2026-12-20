@@ -5,7 +5,7 @@ spring:
       - optional:file:../.env.copilot[.properties]
       - optional:file:../.env.local[.properties]
   jpa:
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
@@ -13,5 +13,5 @@ spring:
 logging:
   level:
     com.finsight: DEBUG
-    org.springframework.security: DEBUG
+    org.springframework.security: INFO
 

@@ -32,13 +32,18 @@ class FinanceQuestions {
             .parseCaseInsensitive().appendPattern("MMM uuuu").toFormatter(Locale.ENGLISH);
 
     enum Metric {
+        SENT("Sent to", "को भेजे", "sent to"),
+        RECEIVED("Received from", "से मिले", "received from"),
+        TRANSFERS("Outgoing internal transfers", "अपने खातों में ट्रांसफ़र", "internal transfers|how much money was transferred between my accounts|own account transfers"),
+        UNASSIGNED("Uncategorized debits", "बिना श्रेणी के खर्च", "uncategorized payments|what transactions are still uncategorized|uncategorized spending"),
+        FREQUENT("Most frequent payees", "बार-बार भुगतान", "most frequent payments|most frequent payees"),
         SPEND("Spending", "खर्च", "spending|expenses?|spend|expenditure|how much (?:did i spend|have i spent|i spent)|what did i spend|how much money did i spend|how much have i spent in total|कितना खर्च हुआ|खर्च|मैंने कितना खर्च किया|कुल खर्च|kitna kharcha hua|maine kitna kharch kiya|kitna kharch kiya|mera kharcha"),
         INCOME("Recorded credits (including refunds)", "कुल जमा (रिफंड सहित)", "income|credits|earnings|how much money came in|how much (?:did i earn|have i earned)|आय|कमाई|कितनी आय हुई|कुल आय|meri income"),
         NET("Net cash flow (credits minus debits)", "शुद्ध नकदी प्रवाह (जमा − खर्च)", "net cash flow|cash flow|net inflow|income minus expenses|शुद्ध नकदी प्रवाह|जमा और खर्च का अंतर"),
         COUNT("Number of expenses", "खर्चों की संख्या", "expense count|number of expenses|how many expenses did i have|खर्चों की संख्या"),
         LARGEST("Largest expense", "सबसे बड़ा खर्च", "largest (?:expense|purchase)|biggest (?:expense|purchase)|highest expense|सबसे बड़ा खर्च"),
         CATEGORY("Top spending categories", "सबसे अधिक खर्च वाली श्रेणियाँ", "top (?:spending )?categor(?:y|ies)|spending by category|category wise spending|which category did i spend the most on|श्रेणी के अनुसार खर्च"),
-        MERCHANT("Top merchants by spending", "सबसे अधिक खर्च वाले व्यापारी", "top merchants?|spending by merchant|where did i spend the most|which merchant did i spend the most (?:at|on)|व्यापारी के अनुसार खर्च");
+        MERCHANT("Top merchants by spending", "सबसे अधिक खर्च वाले व्यापारी", "who received most of my money|top merchants?|spending by merchant|where did i spend the most|which merchant did i spend the most (?:at|on)|व्यापारी के अनुसार खर्च");
 
         final String title, hindi;
         final Pattern terms;
@@ -62,6 +67,11 @@ class FinanceQuestions {
         String q = LedgerAnswers.normalize(text).replaceFirst("[।]+$", "")
                 .replaceFirst("^(?:please |can you |could you )", "");
         boolean hi = q.matches(".*[ऀ-ॿ].*");
+        var hinglish = Pattern.compile("maine ([\\p{L}\\p{M} .'-]{1,100}) ko (iss?|pichle) (?:month|mahine) kitne paise bheje").matcher(q);
+        if (hinglish.matches()) {
+            q = "how much did i send to " + hinglish.group(1) + (hinglish.group(2).startsWith("p") ? " last month" : " this month");
+            hi = true;
+        }
         String period = "";
         var before = PREFIX.matcher(q);
         var after = SUFFIX.matcher(q);
@@ -73,6 +83,15 @@ class FinanceQuestions {
             period = after.group(2);
         }
         String field = "", value = "";
+        var sent = Pattern.compile("(?:how much (?:money )?did i send to|payments to) \"?([\\p{L}\\p{M}0-9@ .'-]{1,100})\"?").matcher(q);
+        var received = Pattern.compile("how much did \"?([\\p{L}\\p{M}0-9@ .'-]{1,100})\"? send me").matcher(q);
+        if (sent.matches() || received.matches()) {
+            boolean out = sent.matches();
+            value = (out ? sent : received).group(1).strip();
+            if (value.isEmpty()) return Optional.empty();
+            field = "at";
+            q = out ? "sent to" : "received from";
+        }
         var category = CATEGORY.matcher(q);
         if (category.matches()) {
             field = "on";
@@ -91,6 +110,7 @@ class FinanceQuestions {
                 .replaceFirst("^(?:my |the |मेरी |मेरा )", "").replaceFirst("^total ", "");
         for (Metric metric : Metric.values()) {
             if (metric.terms.matcher(q).matches()) {
+                if ((metric == Metric.SENT || metric == Metric.RECEIVED) && !field.equals("at")) return Optional.empty();
                 if (period.isEmpty() && selected == null) return Optional.empty();
                 Window dates = window(period, selected, today);
                 if (dates.start().isAfter(dates.end()) || dates.start().getYear() < 1900 || dates.end().getYear() > 9999) {
@@ -138,12 +158,12 @@ class FinanceQuestions {
         // Only constants from the enum select SQL expressions. All user values are bound.
         String group = switch (q.metric()) {
             case CATEGORY -> "coalesce(c.name, 'Uncategorized')";
-            case MERCHANT -> "coalesce(nullif(trim(t.merchant), ''), 'Unknown merchant')";
+            case MERCHANT, FREQUENT -> "coalesce(nullif(trim(t.merchant), ''), 'Unknown merchant')";
             case LARGEST -> "t.transaction_date::text || ' · ' || t.description";
             default -> "''::text";
         };
         String direction = switch (q.metric()) {
-            case INCOME -> "CREDIT";
+            case INCOME, RECEIVED -> "CREDIT";
             case NET -> "ALL";
             default -> "DEBIT";
         };
@@ -155,18 +175,19 @@ class FinanceQuestions {
                     FROM transactions t
                     JOIN financial_accounts a ON a.id = t.account_id AND a.user_id = t.user_id
                     LEFT JOIN categories c ON c.id = t.category_id AND (c.user_id IS NULL OR c.user_id = t.user_id)
-                    WHERE t.user_id = :owner AND a.is_active AND NOT t.is_transfer
+                    WHERE t.user_id = :owner AND a.is_active AND t.is_transfer = :transfers AND (NOT :unassigned OR t.category_id IS NULL)
                       AND t.transaction_date BETWEEN :start AND :end
                       AND (:direction = 'ALL' OR t.direction = :direction)
                       AND (:field = '' OR lower(CASE :field WHEN 'at' THEN trim(t.merchant)
                            WHEN 'on' THEN coalesce(c.name, 'Uncategorized') ELSE a.name END) = lower(:value))
                     GROUP BY 1, 2 %s
                 ), ranked AS (
-                    SELECT *, row_number() OVER (PARTITION BY currency ORDER BY amount DESC, label) AS position FROM sums
+                    SELECT *, row_number() OVER (PARTITION BY currency ORDER BY %s DESC, label) AS position FROM sums
                 )
                 SELECT * FROM ranked WHERE position <= :size ORDER BY currency, position LIMIT 13
-                """.formatted(group, q.metric() == Metric.LARGEST ? ", t.id" : "");
-        var rows = jdbc.sql(sql).param("owner", user.getId()).param("direction", direction)
+                """.formatted(group, q.metric() == Metric.LARGEST ? ", t.id" : "", q.metric() == Metric.FREQUENT ? "entries" : "amount");
+        var rows = jdbc.sql(sql).param("transfers", q.metric() == Metric.TRANSFERS)
+                .param("unassigned", q.metric() == Metric.UNASSIGNED).param("owner", user.getId()).param("direction", direction)
                 .param("start", q.dates().start()).param("end", q.dates().end())
                 .param("field", q.field()).param("value", q.value())
                 .param("size", q.metric() == Metric.LARGEST ? 1 : 5)
@@ -181,10 +202,14 @@ class FinanceQuestions {
         for (var r : rows.stream().limit(12).toList()) {
             String amount = q.metric() == Metric.COUNT ? r.currency() + " · " + r.count()
                     : LedgerAnswers.money(r.currency(), r.amount());
+            if (q.metric() == Metric.FREQUENT) amount = r.count() + " payments · " + amount;
             lines.add((r.label().isBlank() ? "" : r.label() + " · ") + amount);
         }
         if (rows.size() > 12) lines.add(hi ? "पहली 12 पंक्तियाँ।" : "Only the first 12 rows shown.");
-        lines.add(hi ? "केवल सक्रिय खाते। ट्रांसफ़र शामिल नहीं हैं।" : "Active accounts only. Transfers excluded.");
+        if (q.metric() == Metric.SENT || q.metric() == Metric.RECEIVED)
+            lines.add("Exact saved counterparty name only. Different people can share a name.");
+        if (q.metric() == Metric.TRANSFERS) lines.add("One debit per confirmed transfer from active accounts.");
+        else lines.add(hi ? "केवल सक्रिय खाते। ट्रांसफ़र शामिल नहीं हैं।" : "Active accounts only. Transfers excluded.");
         return new CopilotAgent.Answer(lines.toString(), List.of(new CopilotTools.Citation("ledger",
                 hi ? "लेनदेन देखें" : "View transactions", "/transactions")));
     }

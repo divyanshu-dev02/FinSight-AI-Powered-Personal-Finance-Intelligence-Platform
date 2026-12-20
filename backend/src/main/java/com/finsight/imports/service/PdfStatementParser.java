@@ -20,10 +20,13 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import com.finsight.imports.dto.StatementEvidence;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Extracts single-line, dated entries from text PDFs. Uncertain rows stay out of the ledger. */
+/** Reads text PDFs or delegates fully scanned PDFs to the configured local reader. */
 @Component
 public class PdfStatementParser implements StatementParser {
     private static final int MAX_BYTES = 10 * 1024 * 1024;
@@ -52,6 +55,8 @@ public class PdfStatementParser implements StatementParser {
     private static final String AMBIGUOUS = "Could not verify the PDF amount and debit/credit direction. Check the bank export or use CSV/Excel.";
 
     private final CsvSanitizer sanitizer;
+    @org.springframework.beans.factory.annotation.Value("${finsight.ocr.executable:}")
+    private String ocrExecutable = "";
 
     public PdfStatementParser(CsvSanitizer sanitizer) {
         this.sanitizer = sanitizer;
@@ -59,6 +64,10 @@ public class PdfStatementParser implements StatementParser {
 
     @Override
     public List<ParsedRow> parse(InputStream inputStream, String password) throws Exception {
+        return parse(inputStream, password, null);
+    }
+
+    List<ParsedRow> parse(InputStream inputStream, String password, String scan) throws Exception {
         byte[] bytes = inputStream.readNBytes(MAX_BYTES + 1);
         if (bytes.length > MAX_BYTES) throw tooLarge();
         try (PDDocument document = Loader.loadPDF(bytes, password == null ? "" : password)) {
@@ -66,14 +75,21 @@ public class PdfStatementParser implements StatementParser {
             var reader = new StatementReader();
             reader.setSortByPosition(true);
             reader.writeText(document, Writer.nullWriter());
-            if (reader.readablePages != document.getNumberOfPages()) {
+            int pages = document.getNumberOfPages();
+            if (scan != null) {
+                return StatementChecks.validate(new ScannedStatementReader(sanitizer).browser(scan, pages, reader.digital));
+            }
+            if (reader.readablePages == 0 && pages > 0 && !ocrExecutable.isBlank()) {
+                return new ScannedStatementReader(sanitizer).read(ocrExecutable, bytes, password, pages);
+            }
+            if (reader.readablePages != pages) {
                 throw new BusinessException("UNREADABLE_PDF_PAGE",
-                        "At least one page has no readable text. Use a CSV or Excel export to avoid a partial report.");
+                        "At least one page has no readable text. Use the browser scanner for supported layouts or export CSV.");
             }
-            if (reader.rows.isEmpty()) {
-                throw new BusinessException("NO_PDF_ROWS", "No dated transactions were readable. Use a text PDF, CSV or Excel export. Scanned images require OCR.");
+            if (reader.digital.size() != pages || reader.rows.isEmpty()) {
+                throw new BusinessException("NO_PDF_ROWS", "No dated transactions on one or more pages. Check the PDF or export CSV.");
             }
-            return reader.rows;
+            return StatementChecks.validate(reader.rows);
         } catch (InvalidPasswordException e) {
             throw new BusinessException("PDF_PASSWORD", "Enter the correct password to open this PDF statement.");
         }
@@ -111,10 +127,14 @@ public class PdfStatementParser implements StatementParser {
         private int glyphCount;
         private int pageGlyphCount;
         private int readablePages;
+        private final StatementGrid grid = new StatementGrid();
+        private int pageStart;
+        private final Map<Integer,List<ParsedRow>> digital = new HashMap<>();
 
         @Override
         protected void processTextPosition(TextPosition glyph) {
             if (++glyphCount > MAX_GLYPHS || ++pageGlyphCount > 50_000) throw tooLarge();
+            grid.add(glyph, getCurrentPage().getCropBox().getWidth());
             super.processTextPosition(glyph);
         }
 
@@ -148,6 +168,20 @@ public class PdfStatementParser implements StatementParser {
         @Override
         protected void writePageEnd() {
             finishLine();
+            var table = grid.finish(sanitizer);
+            if (table != null) {
+                rows.subList(pageStart, rows.size()).clear();
+                rows.addAll(table);
+                if (rows.size() > ImportService.MAX_ROWS) throw tooLarge();
+            }
+            int number = getCurrentPageNo();
+            if (rows.size() > pageStart) {
+                var page = rows.subList(pageStart, rows.size());
+                page.replaceAll(row -> row.withEvidence((row.evidence() != null ? row.evidence()
+                        : StatementEvidence.table(null, null, null)).onPage(number)));
+                digital.put(number, List.copyOf(page));
+            }
+            pageStart = rows.size();
             if (pageGlyphCount > 0) readablePages++;
             columns = null;
             expectsBalance = false;
@@ -242,7 +276,9 @@ public class PdfStatementParser implements StatementParser {
 
             if (direction == null || entry.value.signum() <= 0) return rejected(date, text, AMBIGUOUS);
             return new ParsedRow(true, date, sanitizer.sanitize(description), null, entry.value.setScale(4),
-                    direction, null, null, currency);
+                    direction, null, null, currency).withEvidence(StatementEvidence.table(
+                    amounts.size() < 2 ? null : direction(tail) == TransactionDirection.DEBIT
+                            ? amounts.getLast().value.negate() : amounts.getLast().value, null, null));
         }
     }
 

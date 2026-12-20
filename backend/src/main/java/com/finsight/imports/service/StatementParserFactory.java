@@ -64,6 +64,23 @@ public class StatementParserFactory {
                 "Unsupported file format. Please upload a CSV, PDF, or Excel (.xlsx/.xls) file.");
     }
 
+    void validate(MultipartFile file, byte[] bytes, FileFormat format) {
+        String type = file.getContentType();
+        String mime = type == null ? "" : type.split(";", 2)[0].strip().toLowerCase(java.util.Locale.ROOT);
+        boolean generic = mime.isEmpty() || mime.equals("application/octet-stream");
+        boolean pdf = bytes.length >= 5 && new String(bytes, 0, 5, java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-");
+        var magic = org.apache.poi.poifs.filesystem.FileMagic.valueOf(bytes);
+        boolean workbook = magic == org.apache.poi.poifs.filesystem.FileMagic.OLE2
+                || magic == org.apache.poi.poifs.filesystem.FileMagic.OOXML;
+        boolean ok = switch (format) {
+            case PDF -> pdf && (generic || PDF_MIME_TYPES.contains(mime));
+            case EXCEL -> workbook && (generic || EXCEL_MIME_TYPES.contains(mime));
+            case CSV -> !pdf && !workbook && (generic || CSV_MIME_TYPES.contains(mime)
+                    || mime.equals("text/tab-separated-values") || mime.equals("application/vnd.ms-excel"));
+        };
+        if (!ok) throw new BusinessException("FILE_MISMATCH", "File content and format disagree. Use the original bank export.");
+    }
+
     /**
      * Get the appropriate parser for the given format.
      */

@@ -58,9 +58,16 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error("ACCESS_DENIED", "You do not have permission to access this resource"));
     }
 
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.multipart.MultipartException.class})
+    public ResponseEntity<ApiResponse<Void>> badRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("INVALID_REQUEST", "Check the supplied values and file size."));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception ex) {
-        log.error("Unhandled exception caught: ", ex);
+        log.error("Unexpected request failure ({})", ex.getClass().getSimpleName());
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("INTERNAL_ERROR", "An unexpected error occurred. Please try again later."));

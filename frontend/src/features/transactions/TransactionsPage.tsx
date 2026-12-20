@@ -184,7 +184,7 @@ export function TransactionsPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<TransactionFormData>({
+  } = useForm<z.input<typeof transactionSchema>, unknown, TransactionFormData>({
     resolver: zodResolver(transactionSchema),
     defaultValues: {
       direction: 'DEBIT',
@@ -197,7 +197,7 @@ export function TransactionsPage() {
     handleSubmit: handleSubmitTransfer,
     reset: resetTransfer,
     formState: { errors: transferErrors, isSubmitting: isSubmittingTransfer },
-  } = useForm<TransferFormData>({
+  } = useForm<z.input<typeof transferSchema>, unknown, TransferFormData>({
     resolver: zodResolver(transferSchema),
     defaultValues: {
       transactionDate: new Date().toISOString().split('T')[0],
@@ -378,8 +378,10 @@ export function TransactionsPage() {
                     {formatDate(tx.transactionDate)}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="font-semibold text-gray-900">{tx.description}</div>
-                    {tx.merchant && <div className="text-xs text-gray-400 mt-0.5">{tx.merchant}</div>}
+                    <div className="font-semibold text-gray-900">{tx.merchant || tx.description}</div>
+                    {tx.merchant && <details className="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600">
+                      <summary className="cursor-pointer">Original description</summary>{tx.description}
+                    </details>}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-gray-500">
                     {tx.isTransfer ? (

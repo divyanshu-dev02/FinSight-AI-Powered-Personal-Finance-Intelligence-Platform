@@ -26,6 +26,47 @@ class PdfStatementParserTest {
     private final PdfStatementParser parser = new PdfStatementParser(new CsvSanitizer());
 
     @Test
+    void reconstructsWrappedNarrationsAndChecksCrossPageBalances() throws Exception {
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (int pageIndex = 0; pageIndex < 2; pageIndex++) {
+                var page = new PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle.A4);
+                pdf.addPage(page);
+                try (var stream = new PDPageContentStream(pdf, page)) {
+                    String[] cells = pageIndex == 0 ? new String[]{
+                            "70 800 Opening Balance", "250 800 Rs. 100.00",
+                            "237 760 Description", "399 760 Debit", "462 760 Credit", "524 760 Balance",
+                            "29 730 01-12-2026", "173 730 UPI/DR/123456789012/", "173 722 STORE@BANK",
+                            "396 730 Rs. 20.00", "526 730 Rs. 80.00"
+                    } : new String[]{
+                            "292 760 Description", "436 760 Cr/Dr", "461 760 Amount", "515 760 Balance",
+                            "101 730 01/12/2026", "148 730 02/12/2026", "292 736 IMPS BRN",
+                            "292 727 SALARY", "436 730 CR", "470 730 100.00", "522 730 180.00",
+                            "148 700 03/12/2026", "292 703 ATM WDL", "436 700 DR", "470 700 30.00", "522 700 175.00"
+                    };
+                    for (String cell : cells) {
+                        var parts = cell.split(" ", 3);
+                        stream.beginText();
+                        stream.setFont(font, 7);
+                        stream.newLineAtOffset(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+                        stream.showText(parts[2]);
+                        stream.endText();
+                    }
+                }
+            }
+            pdf.save(output);
+            var rows = parser.parse(new ByteArrayInputStream(output.toByteArray()), null);
+            assertThat(rows).hasSize(3);
+            assertThat(rows.getFirst().description()).endsWith("STORE@BANK");
+            assertThat(rows.getFirst().direction()).isEqualTo(DEBIT);
+            assertThat(rows.get(1).date()).isEqualTo(LocalDate.of(2026, 12, 2));
+            assertThat(rows.get(1).description()).isEqualTo("IMPS BRN SALARY");
+            assertThat(rows.get(1).direction()).isEqualTo(CREDIT);
+            assertThat(rows.getLast().error()).contains("running balance");
+        }
+    }
+
+    @Test
     void readsTransactionMarkersIndependentlyOfTheRunningBalance() throws Exception {
         byte[] pdf = document(null, new String[]{
                 "01/12/26 Tea 20.00 DR 12,345.00 Cr",

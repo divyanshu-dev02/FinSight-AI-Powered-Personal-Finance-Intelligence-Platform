@@ -8,6 +8,9 @@ import com.finsight.common.exception.BusinessException;
 import com.finsight.common.exception.ResourceNotFoundException;
 import com.finsight.identity.entity.User;
 import com.finsight.imports.dto.ConfirmImportRequest;
+import com.finsight.imports.dto.StatementCorrection;
+import com.finsight.imports.dto.StatementEvidence;
+import io.micrometer.core.instrument.MeterRegistry;
 import com.finsight.imports.dto.ConfirmImportRequest.RowReview;
 import com.finsight.imports.dto.CsvColumnMapping;
 import com.finsight.imports.dto.CsvPreviewResponse;
@@ -53,11 +56,14 @@ public class ImportService {
     private final CategoryRepository categoryRepository;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final MeterRegistry metrics;
+    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(2);
     private final Map<UUID, Preview> previews = new LinkedHashMap<>();
 
     public ImportService(CsvParserService parserService, StatementParserFactory parserFactory,
                          ImportBatchRepository importBatchRepository, TransactionRepository transactionRepository,
-                         AccountService accountService, CategoryRepository categoryRepository, JdbcClient jdbc, ObjectMapper json) {
+                         AccountService accountService, CategoryRepository categoryRepository, JdbcClient jdbc, ObjectMapper json, MeterRegistry metrics) {
+        this.metrics = metrics;
         this.parserService = parserService;
         this.parserFactory = parserFactory;
         this.importBatchRepository = importBatchRepository;
@@ -69,17 +75,42 @@ public class ImportService {
     }
 
     public CsvPreviewResponse generatePreview(MultipartFile file, UUID accountId, User user, String password,
-                                              boolean includeAllRows) {
+                                              boolean includeAllRows, String scan) {
+        return generatePreview(prepare(file), accountId, user, password, includeAllRows, scan);
+    }
+
+    record Upload(String name, StatementParserFactory.FileFormat format, byte[] bytes) {}
+
+    Upload prepareJob(MultipartFile file, UUID accountId, User user) {
+        accountService.findAccountOrThrow(accountId, user);
+        return prepare(file);
+    }
+
+    private Upload prepare(MultipartFile file) {
         if (file.isEmpty()) {
             throw new BusinessException("EMPTY_FILE", "Uploaded statement file is empty");
         }
-        var account = accountService.findAccountOrThrow(accountId, user);
-
+        if (file.getSize() > 10L * 1024 * 1024) throw new BusinessException("TOO_LARGE", "Upload a file up to 10 MB.");
         try {
             byte[] bytes = file.getBytes();
-            String name = Objects.requireNonNullElse(file.getOriginalFilename(), "statement");
-            String fileHash = computeSha256(bytes);
             var format = parserFactory.detectFormat(file);
+            parserFactory.validate(file, bytes, format);
+            return new Upload(Objects.requireNonNullElse(file.getOriginalFilename(), "statement"), format, bytes);
+        } catch (java.io.IOException ex) {
+            throw new BusinessException("FILE_READ", "Upload the original statement again.");
+        }
+    }
+
+    CsvPreviewResponse generatePreview(Upload upload, UUID accountId, User user, String password,
+                                       boolean includeAllRows, String scan) {
+        var account = accountService.findAccountOrThrow(accountId, user);
+        if (!slots.tryAcquire()) throw new BusinessException("IMPORT_BUSY","Two statements are being processed. Try again shortly.");
+        long start = System.nanoTime();
+        try {
+            byte[] bytes = upload.bytes();
+            String name = upload.name();
+            String fileHash = computeSha256(bytes);
+            var format = upload.format();
             boolean csv = format == StatementParserFactory.FileFormat.CSV;
             List<String> headers = csv ? parserService.extractHeaders(new ByteArrayInputStream(bytes))
                     : List.of("Date", "Description", "Amount", "Direction");
@@ -88,26 +119,95 @@ public class ImportService {
             }
             CsvColumnMapping mapping = csv ? parserService.detectMapping(headers)
                     : new CsvColumnMapping("Date", "Description", "Merchant", "Amount", null, null, "Category", "AUTO");
-            List<ParsedRow> rows = csv ? parseCsv(bytes, mapping)
-                    : parserFactory.getParser(format).parse(new ByteArrayInputStream(bytes), password);
+            List<ParsedRow> rows;
+            if (csv) {
+                rows = parseCsv(bytes, mapping);
+            } else {
+                var parser = parserFactory.getParser(format);
+                var stream = new ByteArrayInputStream(bytes);
+                rows = parser instanceof PdfStatementParser pdf
+                        ? pdf.parse(stream, password, scan) : parser.parse(stream, password);
+            }
+            rows = checked(rows);
             checkStatement(rows, account.getCurrency());
             UUID token = UUID.randomUUID();
-            List<CsvPreviewRow> reviewRows = describe(rows, user, accountId);
+            List<CsvPreviewRow> reviewRows = describe(rows, user, accountId, account.getCurrency());
             int errors = (int) reviewRows.stream().filter(row -> row.validationError() != null).count();
             int duplicates = (int) reviewRows.stream().filter(CsvPreviewRow::duplicate).count();
             var preview = new Preview(user.getId(), accountId, name.substring(0, Math.min(name.length(), 255)),
                     fileHash, format, csv ? bytes : null, rows, mapping, reviewRows, Instant.now());
             remember(token, preview);
 
+            metrics.counter("statement.preview.rows", "format", format.name()).increment(rows.size());
+            metrics.counter("statement.preview.excluded", "format", format.name()).increment(errors);
+            var summary = StatementChecks.summary(rows);
+            metrics.counter("statement.preview.reconciliation", "status", summary.status()).increment();
             return new CsvPreviewResponse(token.toString(), preview.fileName(), fileHash, headers,
                     mapping, includeAllRows ? reviewRows : page(reviewRows, 0), rows.size(),
-                    rows.size() - errors - duplicates, duplicates, errors);
+                    rows.size() - errors - duplicates, duplicates, errors, summary);
         } catch (BusinessException exception) {
+            metrics.counter("statement.preview.failures").increment();
             throw exception;
         } catch (Exception exception) {
+            metrics.counter("statement.preview.failures").increment();
             throw new BusinessException("STATEMENT_PARSE_FAILED",
                     "Could not read this statement. Try a CSV export with date, description and debit/credit columns.");
+        } finally {
+            slots.release();
+            metrics.timer("statement.preview.duration").record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS);
         }
+    }
+
+    private static List<ParsedRow> checked(List<ParsedRow> rows) {
+        return StatementChecks.validate(rows.stream().map(row -> {
+            String error = validationError(row);
+            if (error != null) return row.reject(error);
+            String text = row.description().strip().toLowerCase(Locale.ROOT);
+            if (text.matches("(?s).*\\b(failed|declined|pending|rejected|unsuccessful)\\b.*"))
+                return row.reject("Check the payment status against your original statement.");
+            if (text.matches("(?s)^upi/(dr|cr)/.*") && (text.startsWith("upi/dr/") != (row.direction() == TransactionDirection.DEBIT)))
+                return row.reject("The payment marker disagrees with the direction.");
+            return row;
+        }).toList());
+    }
+
+    @Transactional
+    public CsvPreviewResponse correct(UUID token, User user, StatementCorrection correction) {
+        jdbc.sql("SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE").param("id", user.getId()).query(UUID.class).single();
+        var old = previewFor(token, user);
+        var account = accountService.findAccountOrThrow(old.accountId(), user);
+        int index = correction.rowNumber() - 1;
+        if (index < 0 || index >= old.rows().size()) throw new BusinessException("ROW_INVALID","Choose a valid row.");
+        var before = old.rows().get(index);
+        if (before.description() != null && before.description().matches("(?is).*\\b(?:FAILED|DECLINED|UNSUCCESSFUL)\\b.*"))
+            throw new BusinessException("FAILED_PAYMENT", "A failed payment cannot be posted. Check for a separate successful entry.");
+        var source = before.evidence() == null ? StatementEvidence.table(null, null, null) : before.evidence();
+        String original = Objects.toString(before.date(), "Unknown date") + " · " + Objects.toString(before.direction(), "Unknown direction")
+                + " · " + Objects.toString(before.amount(), "Unknown amount") + " · " + Objects.toString(before.description(), "")
+                + " · " + Objects.toString(before.merchant(), "");
+        var sanitizer = new CsvSanitizer();
+        var edited = new ParsedRow(true, correction.date(), sanitizer.sanitize(correction.description()),
+                sanitizer.sanitize(correction.merchant()), new BigDecimal(correction.amount()).setScale(4),
+                correction.direction(), before.direction() == correction.direction() ? before.categoryName() : null,
+                null, before.currencyCode(), before.scanPage(), source.corrected(original));
+        var changed = new ArrayList<>(old.rows());
+        changed.set(index, edited);
+        var rows = checked(changed);
+        checkStatement(rows, account.getCurrency());
+        if (!rows.get(index).valid()) throw new BusinessException("INVALID_CORRECTION", rows.get(index).error());
+        var review = describe(rows, user, old.accountId(), account.getCurrency());
+        UUID next = UUID.randomUUID();
+        var replacement = new Preview(user.getId(), old.accountId(),old.fileName(), old.fileHash(),
+                old.format(), null, rows, old.mapping(), review, old.cachedAt());
+        synchronized (this) {
+            previewFor(token,user);
+            forget(token);
+            remember(next,replacement);
+        }
+        int errors = (int) review.stream().filter(r -> r.validationError() != null).count();
+        int duplicates = (int) review.stream().filter(CsvPreviewRow::duplicate).count();
+        return new CsvPreviewResponse(next.toString(), old.fileName(), old.fileHash(), List.of(), old.mapping(),
+                review, rows.size(), rows.size() - errors - duplicates, duplicates, errors, StatementChecks.summary(rows));
     }
 
     public List<CsvPreviewRow> getPreviewRows(UUID token, User user, int pageNumber) {
@@ -138,12 +238,24 @@ public class ImportService {
                 throw new BusinessException("INVALID_REVIEW", "Review the statement again after changing its column mapping.");
             }
             try {
-                rows = parseCsv(preview.csvBytes(), request.mapping());
+                rows = checked(parseCsv(preview.csvBytes(), request.mapping()));
             } catch (Exception exception) {
                 throw new BusinessException("STATEMENT_PARSE_FAILED", "The statement could not be read with this mapping.");
             }
         }
         checkStatement(rows, account.getCurrency());
+        var summary = StatementChecks.summary(rows);
+        if ("MISMATCH".equals(summary.status()))
+            throw new BusinessException("BALANCE_MISMATCH","The closing balance does not match. Check your statement before importing.");
+        if ((summary.excluded() > 0 || rows.stream().anyMatch(r -> r.scanPage() != null ||
+                (r.evidence() != null && r.evidence().original() != null))) && !request.reviewedExceptions())
+            throw new BusinessException("REVIEW_REQUIRED", "Check the statement and acknowledge excluded or corrected entries first.");
+        Set<Integer> transfers = Objects.requireNonNullElse(request.transferRows(), Set.of());
+        var transferReview = transfers.isEmpty() ? null : new TransferReview(jdbc, user, account.getId(), account.getCurrency(), rows);
+        for (int number : transfers) {
+            if (remapped || number > rows.size() || preview.reviewRows().get(number-1).possibleTransferId() == null)
+                throw new BusinessException("INVALID_TRANSFER","Only matching bank movements can be paired.");
+        }
         Set<Integer> keep = Objects.requireNonNullElse(request.keepDuplicateRows(), Set.of());
         for (int number : keep) {
             if (remapped || !request.skipDuplicates() || number < 1 || number > rows.size()
@@ -183,12 +295,19 @@ public class ImportService {
             }
             Match key = match(row);
             if (!seen.add(key) && request.skipDuplicates() && !keep.contains(index + 1)) {
+                if (transfers.contains(index+1)) throw new BusinessException("TRANSFER_CHANGED","Duplicate status changed. Review again.");
                 skipped++;
                 continue;
             }
             var category = categories.resolve(row, reviews.get(index + 1));
+            var parsed = Narration.parse(row.description(), row.merchant());
+            String merchant = row.merchant() == null || row.merchant().isBlank() ? parsed.counterparty() : row.merchant();
             var transaction = new Transaction(user, account, category, key.amount(), account.getCurrency(),
-                    row.direction(), row.description(), row.merchant(), row.date(), source);
+                    row.direction(), row.description(), merchant, row.date(), source);
+            if (row.evidence() != null && row.evidence().original() != null)
+                transaction.setNotes("Original statement row · " + row.evidence().original());
+            if (transfers.contains(index+1))
+                transferReview.link(jdbc, user, account.getId(), transaction, row, preview.reviewRows().get(index).possibleTransferId());
             transaction.setImportBatchId(batch.getId());
             transaction.setExternalFingerprint(computeFingerprint(user.getId(), account.getId(),
                     row.date(), key.amount(), row.direction(), row.description()));
@@ -227,7 +346,8 @@ public class ImportService {
                 .orElseThrow(() -> new ResourceNotFoundException("ImportBatch", "id", batchId));
     }
 
-    private List<CsvPreviewRow> describe(List<ParsedRow> rows, User user, UUID accountId) {
+    private List<CsvPreviewRow> describe(List<ParsedRow> rows, User user, UUID accountId, String currency) {
+        var transfers = new TransferReview(jdbc, user, accountId, currency, rows);
         var existing = existingRows(user, accountId, rows);
         Set<Match> seen = new HashSet<>();
         var categories = new StatementCategoryReview(jdbc, categoryRepository, user);
@@ -246,11 +366,14 @@ public class ImportService {
                 suggestion = categories.suggest(row);
             }
             var category = suggestion == null ? null : suggestion.category();
+            var estimate = suggestion == null ? null : suggestion.estimate();
             result.add(new CsvPreviewRow(index + 1, row.date(), row.description(), row.merchant(), row.amount(),
                     row.direction(), row.categoryName(), reason != null, error,
-                    StatementCategoryReview.normalizedMerchant(row.merchant()), reason, existingId,
+                    StatementCategoryReview.normalizedMerchant(NarrationClassifier.payee(row)), reason, existingId,
                     category == null ? null : category.getId(), category == null ? null : category.getName(),
-                    suggestion != null && suggestion.savedRule()));
+                    suggestion != null && suggestion.savedRule(), estimate == null ? null : estimate.label(),
+                    estimate == null ? null : estimate.evidence(), row.scanPage(), row.evidence(),
+                    Narration.parse(row.description(), row.merchant()), reason == null ? transfers.suggestion(row) : null));
         }
         return result;
     }
@@ -327,16 +450,33 @@ public class ImportService {
         return rows.subList(start, Math.min(rows.size(), start + PAGE_SIZE));
     }
 
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay=60_000)
+    public synchronized void purgeExpired() {
+        previews.values().removeIf(this::expired);
+    }
+
     private synchronized void remember(UUID token, Preview preview) {
         previews.values().removeIf(this::expired);
-        if (previews.size() >= 16) {
+        // Bound retained records and raw CSV copies independently of preview count.
+        while (!previews.isEmpty() && (previews.size() >= 16 ||
+                previews.values().stream().mapToInt(p -> p.rows().size()).sum() + preview.rows().size() > 25_000 ||
+                previews.values().stream().mapToInt(Preview::rawSize).sum() + preview.rawSize() > 20 * 1024 * 1024)) {
             previews.remove(previews.keySet().iterator().next());
         }
         previews.put(token, preview);
     }
 
-    private synchronized void forget(UUID token) {
+    synchronized void forget(UUID token) {
         previews.remove(token);
+    }
+
+    CsvPreviewResponse statusPreview(UUID token, User owner) {
+        var p = previewFor(token, owner);
+        int errors = (int) p.reviewRows().stream().filter(r -> r.validationError() != null).count();
+        int duplicates = (int) p.reviewRows().stream().filter(CsvPreviewRow::duplicate).count();
+        return new CsvPreviewResponse(token.toString(), p.fileName(), p.fileHash(), List.of(), p.mapping(),
+                p.reviewRows(), p.rows().size(), p.rows().size() - errors - duplicates,
+                duplicates, errors, StatementChecks.summary(p.rows()));
     }
 
     private synchronized Preview previewFor(UUID token, User user) {
@@ -371,5 +511,7 @@ public class ImportService {
     private record Match(LocalDate date, BigDecimal amount, TransactionDirection direction, String description) {}
     private record Preview(UUID userId, UUID accountId, String fileName, String fileHash,
                            StatementParserFactory.FileFormat format, byte[] csvBytes, List<ParsedRow> rows,
-                           CsvColumnMapping mapping, List<CsvPreviewRow> reviewRows, Instant cachedAt) {}
+                           CsvColumnMapping mapping, List<CsvPreviewRow> reviewRows, Instant cachedAt) {
+        int rawSize() { return csvBytes == null ? 0 : csvBytes.length; }
+    }
 }

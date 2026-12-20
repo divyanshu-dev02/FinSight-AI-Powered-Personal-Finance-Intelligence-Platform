@@ -2,6 +2,7 @@ package com.finsight.imports.service;
 
 import com.finsight.common.exception.BusinessException;
 import com.finsight.imports.dto.CsvColumnMapping;
+import com.finsight.imports.dto.StatementEvidence;
 import com.finsight.transactions.entity.TransactionDirection;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -114,8 +115,28 @@ public class CsvParserService {
             TransactionDirection direction,
             String categoryName,
             String error,
-            String currencyCode
+            String currencyCode,
+            Integer scanPage,
+            StatementEvidence evidence
     ) {
+        public ParsedRow(boolean valid, LocalDate date, String description, String merchant, BigDecimal amount,
+                         TransactionDirection direction, String categoryName, String error, String currencyCode, Integer scanPage) {
+            this(valid, date, description, merchant, amount, direction, categoryName, error, currencyCode, scanPage, null);
+        }
+
+        public ParsedRow withEvidence(StatementEvidence source) {
+            return new ParsedRow(valid, date, description, merchant, amount, direction, categoryName, error, currencyCode, scanPage, source);
+        }
+
+        public ParsedRow reject(String reason) {
+            return new ParsedRow(false, date, description, merchant, null, null, categoryName, reason, currencyCode, scanPage, evidence);
+        }
+
+        public ParsedRow(boolean valid, LocalDate date, String description, String merchant, BigDecimal amount,
+                         TransactionDirection direction, String categoryName, String error, String currencyCode) {
+            this(valid, date, description, merchant, amount, direction, categoryName, error, currencyCode, null);
+        }
+
         public ParsedRow(boolean valid, LocalDate date, String description, String merchant, BigDecimal amount,
                          TransactionDirection direction, String categoryName, String error) {
             this(valid, date, description, merchant, amount, direction, categoryName, error, null);

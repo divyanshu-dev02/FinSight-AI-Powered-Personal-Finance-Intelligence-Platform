@@ -23,7 +23,13 @@ public record CsvPreviewRow(
     UUID matchingTransactionId,
     UUID suggestedCategoryId,
     String suggestedCategoryName,
-    boolean savedRule
+    boolean savedRule,
+    String estimatedCategory,
+    String categoryEvidence,
+    Integer scanPage,
+    StatementEvidence source,
+    com.finsight.imports.service.Narration narration,
+    UUID possibleTransferId
 ) {
     // Keep the numeric field for existing clients. JSON numbers alone can lose precision in a browser.
     @JsonProperty("exactAmount")

@@ -42,9 +42,16 @@ Open **Transactions → Analyze or import statement**, select an account in the 
 
 1. **Statement** includes all valid rows from the file, including possible matches. Invalid rows are excluded. Compare the counts and totals with your original. The optional balance check uses opening balance + credits − debits across the whole file, even when you filter. A match cannot detect errors that cancel out.
 2. Tap a month, category or payee to see its payments. Search descriptions or combine direction, date and amount limits. Both endpoints are inclusive. Filters run before pagination. The monthly average includes only months with records in the selection, including months with credits alone.
-3. **Small payments** starts at 100 units of the selected currency, inclusive. Tea, coffee and possible transfer groups can overlap. A UPI label alone does not establish a transfer. Debits include withdrawals and transfers. Refunds appear as credits. Estimated categories are keyword suggestions for analysis only.
+3. **Small payments** starts at 100 units of the selected currency, inclusive. Tea, coffee and possible transfer groups can overlap. A UPI label alone does not establish a transfer. Debits include withdrawals and transfers. Refunds appear as credits. Estimated categories use merchant clues and a small trained classifier. Confirm a category to save it.
 4. Choose **Print / Save PDF** to export the current selection. The report can include sensitive descriptions and payee names. The preview runs on the FinSight server and in your browser without sending statement data to Groq.
 5. **Proposed import** reflects duplicate choices. A matching account, date, amount, direction and normalized description can represent a genuine repeat purchase. Use **Keep row** for individual matches. Only **Confirm import** writes transactions, using the entire file with your duplicate choices, regardless of report filters. Check import history if confirmation is interrupted.
+
+#### Verify the report before saving
+
+- Open **Check the whole statement** for the opening balance, gross movements read from the file, calculated close and any difference from the reported close. Gross amounts may include disputed entries. The filtered cards exclude them. Open **Bank details** to compare the original narration, page, direction, channel and running balance with the bank export. An OCR word score describes the text recognition. Check every digit independently. **Edit row** lets you correct a date, description, direction, amount or counterparty. Recheck duplicate and transfer choices after an edit.
+- Open **People & businesses** for a filtered payment profile, **Running balance** for printed balances with gaps, or **Monthly debit mix** for category changes. Use **Payment activity & channels** and **Sources, channels & repeating payments** to inspect income sources, debit channels and possible monthly patterns. Select a group to filter the entries. The preview includes cash and transfers in money out. A transfer candidate needs an explicit decision to link both sides in the ledger.
+- Open **Ask about this selection** and try **Summary**, **Small payments**, `How much did I send to Rahul?` or `Received from Rahul`. Use the exact payee label. These limited questions use the current filters on this device. Copilot on the main navigation uses confirmed records. It also supports frequent payees, incoming and outgoing payments, uncategorized debits and internal transfers.
+- Check **Proposed import**, the excluded count and the whole-file balance status. A closing mismatch blocks import. Unresolved rows stay out. Scans, corrections and partial results require acknowledgement. **Saved category rules** on the upload screen lets you change or remove a rule for future previews.
 
 The synthetic sample contains 32 rows. With no filters, debits are ₹6,841.75, credits are ₹72,075.25 and net change is +₹65,233.50. An opening balance of ₹1,000 gives a closing balance of ₹66,233.50. The 15 debits up to ₹100 total ₹580.50. Try keeping the second ₹25 chai payment on 2 December and compare the proposed totals on an empty account.
 
@@ -54,11 +61,42 @@ The synthetic sample contains 32 rows. With no filters, debits are ₹6,841.75, 
 | --- | --- |
 | UTF-8 CSV, TSV or delimited TXT | Comma, tab or semicolon. Put the header within the first 50 lines. Prefer date, description and separate debit/credit fields. A single amount requires an explicit direction, DR/CR or sign. |
 | Excel (`.xlsx`, `.xls`) | One statement sheet, with the header in the first 50 rows. Export values instead of formulas. For a single numeric amount column without a direction, negative values establish the signed convention. |
-| Text PDF, including password-protected files | Up to 500 pages. Dated single-line entries with decimal amounts and clear DR/CR markers or supported debit, credit and balance columns. Scans, wrapped text and unfamiliar layouts may omit entries or fail review. Prefer a bank CSV or Excel export when available. |
+| Text PDF, including password-protected files | Up to 500 pages. Dated single-line entries with decimal amounts and clear DR/CR markers or supported debit, credit and balance columns. Wrapped descriptions work in two supported table layouts. |
+| Scanned or mixed PDF (web browser) | Up to 12 image pages in the supported ruled A4 INR layout. Two aligned grids are recognized. One uses a posted date and Cr/Dr amount. The other uses a transaction date with separate debit and credit columns. Both need descriptions and running balances. Mixed files must have recognizable transaction rows on every page. |
 
 Use day-first dates or ISO dates. Two-digit years mean 2000–2099. Use one currency per statement. FinSight rejects recognized currency mismatches and assumes the account currency where none is identified. The parser tests cover synthetic HDFC-, ICICI- and SBI-style examples. Individual exports vary by bank and account.
 
 The upload limit is **10 MB per file** and **10,000 rows**. Previews expire after 20 minutes and can become unavailable earlier on restart or eviction. Existing API clients receive 25 preview rows by default. The web app requests the entire preview with `includeAllRows=true` and sums the four-decimal `exactAmount` strings using scaled integers.
+
+### Reviewing scanned statements
+
+In **Transactions → Analyze or import statement**, select your INR account, choose the PDF and press **Parse & Preview Statement**. The counter shows the page being read. Check **Review errors** and compare row counts, dates, names and balances with the original before importing. A partial report excludes flagged entries and cannot establish total spending for the period.
+
+The web app uses [PDF.js](https://github.com/mozilla/pdf.js) to render scans and [Tesseract.js](https://github.com/naptha/tesseract.js) with a pretrained English model to read the table in your browser. Use a current browser with WebAssembly and Web Workers. Scanning one page at a time limits memory use. Mobile performance varies. The browser retries upside-down tables. Faint scans, unsupported page layouts or cover sheets may require a bank CSV or Excel export.
+
+- The browser detects table lines and reads the full table, numeric columns and a higher-contrast crop separately. The upload still sends the original PDF, optional password and extracted cells to the FinSight backend for validation. No external OCR provider or Groq call is involved. Uploads do not train either model.
+- PDFBox checks the page count and text layer. Java validates page order and column headers, then checks each printed amount and debit or credit against adjacent running balances using decimal arithmetic. If two balances support the same amount, a unique reading on the next row can resolve the balance. Missing digits are never calculated from the difference.
+- Failed payments, ambiguous amounts and inconsistent balances stay out of totals and imports. A matching balance cannot verify the narration, category or transaction date. Unreadable tables stop the preview.
+
+Run the usual web and backend commands. Vite copies the pinned OCR assets from npm packages into the ignored `frontend/public/ocr/` directory during startup and build. Serve the generated assets with the web app, including the JavaScript MIME type for `.mjs`. No native OCR installation is needed. For optional direct API testing on macOS, `make backend-run-vision` builds the Swift helper. The web flow uses browser recognition by default.
+
+Scans and uploads over 1 MiB use a temporary, owner-only validation job. Keep this tab open. The browser does OCR before submitting the job. If validation is cancelled, expires or the server restarts, re-upload the file. No additional API key is required. Manually corrected entries retain the prior parsed values in the saved transaction notes.
+
+**Six-file follow-up** — All 960 reference rows were detected. Each statement had source discrepancies. The preview included 840 entries and excluded 120, including 10 failed payments. See the [application benchmark](docs/statement-followup.md) and [field measurements](docs/statement-benchmark.json) before interpreting any totals.
+
+**Earlier local evaluation** covered five readable two-page PDF variants with eight known transactions each. Each returned all eight exact dates, directions and amounts. A low-resolution copy was rejected. Larger scanned examples required manual review. See the [implementation report and reproducible benchmark](docs/statement-readiness.md) for timings, model comparison, limitations and release blockers. This describes the local branch. Hosted deployment is pending.
+
+### How FinSight estimates a category
+
+FinSight first uses your review, a saved rule for this payee and direction, or a category supplied by the file, in that order. Otherwise a small classifier looks for merchant names and transaction terms. The review screen shows the clue behind the estimate. An ATM withdrawal, cheque or possible transfer describes the movement of money. The final purchase can still be unknown.
+
+For an unfamiliar UPI address, choose the correct category once. You can apply it to other uncategorized rows for the same address and direction across this file. Check **Use for future** to save a rule for your account when confirming the import. A personal name, amount or reference number alone cannot establish what was purchased.
+
+#### Reproducing the category model
+
+Run `python3 scripts/train_statement_categories.py /tmp/finsight-training.csv` from the repository root. The script downloads the pinned [Indian synthetic transaction corpus](https://huggingface.co/datasets/Sumeetgpt/indian-transaction-categorization-synthetic/tree/8c1257ed776f74f83871a182ac06548efd8c1308) by Sumeetgpt (MIT), verifies its checksum and rebuilds `backend/src/main/resources/statement-model.tsv`. The runtime needs no network access for classification.
+
+The corpus has 970 labeled examples. Six aggregate pattern counts represent 185 additional weakly labeled examples from sample statements. Only approved vocabulary, category names and counts enter the model. Each term requires at least two occurrences for the winning category and 90% agreement. This is a training threshold, not a calibrated probability. The script reports coverage on a synthetic split before the final fit. Similar templates can occur in both partitions, so the result cannot measure accuracy on unfamiliar banks.
 
 ## Copilot
 
@@ -105,7 +143,7 @@ flowchart LR
 
 ## Run locally
 
-Install JDK 21, Node.js 20 or later, Docker with Compose, and Make. Run the following commands from the repository root. Local PostgreSQL uses its own Docker volume and does not synchronize with Neon.
+Install JDK 21, Node.js 24 or later, Docker with Compose, and Make. Run the following commands from the repository root. Local PostgreSQL uses its own Docker volume and does not synchronize with Neon.
 
 ### 1. Configure the backend
 
