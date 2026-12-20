@@ -5,6 +5,7 @@ export interface User {
   baseCurrency: string;
   timeZone: string;
   locale: string;
+  demoExpiresAt?: string | null;
 }
 
 export interface LoginRequest {

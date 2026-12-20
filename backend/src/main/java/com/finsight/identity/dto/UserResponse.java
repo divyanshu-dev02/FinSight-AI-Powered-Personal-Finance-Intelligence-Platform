@@ -9,7 +9,8 @@ public record UserResponse(
     String displayName,
     String baseCurrency,
     String timeZone,
-    String locale
+    String locale,
+    java.time.Instant demoExpiresAt
 ) {
     public static UserResponse fromEntity(User user) {
         return new UserResponse(
@@ -18,7 +19,8 @@ public record UserResponse(
             user.getDisplayName(),
             user.getBaseCurrency(),
             user.getTimeZone(),
-            user.getLocale()
+            user.getLocale(),
+            user.getDemoExpiresAt()
         );
     }
 }

@@ -45,7 +45,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtService, 2592000L);
+        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtService, org.mockito.Mockito.mock(com.finsight.identity.service.DemoWorkspaces.class), 2592000L);
     }
 
     @Test

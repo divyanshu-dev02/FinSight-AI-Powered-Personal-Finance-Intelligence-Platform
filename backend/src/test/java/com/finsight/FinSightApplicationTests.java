@@ -75,6 +75,69 @@ class FinSightApplicationTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Autowired
+    private com.finsight.identity.service.AuthService auth;
+
+    @Autowired
+    private com.finsight.identity.service.DemoWorkspaces demos;
+
+    @Test
+    void hostedVisitorsHaveIndependentWritableLedgersAndOnlyExpiredDemosArePurged() throws Exception {
+        var personal = register("personal-retained@example.test");
+        jdbc.sql("UPDATE users SET account_status='ACTIVE' WHERE email='demo@finsight.local'").update();
+        try {
+            var first = auth.demoLogin(true).orElseThrow();
+            var second = auth.demoLogin(true).orElseThrow();
+            assertThat(first.user().id()).isNotEqualTo(second.user().id());
+            assertThat(first.user().demoExpiresAt()).isNotNull();
+            var firstAccount = jdbc.sql("SELECT id::text FROM financial_accounts WHERE user_id=:owner AND name='Demo Everyday'")
+                    .param("owner", first.user().id()).query(String.class).single();
+            var csv = "Date,Description,Debit,Credit\n2025-06-05,Demo-only receipt,17.25,\n";
+            var preview = preview(first.accessToken(), firstAccount, csv);
+            var payload = Map.of("fileToken", preview.path("fileToken").asText(),
+                    "accountId", firstAccount, "skipDuplicates", true);
+            mvc.perform(post("/api/v1/transactions/import/confirm")
+                            .header("Authorization", "Bearer " + second.accessToken())
+                            .contentType("application/json").content(json.writeValueAsBytes(payload)))
+                    .andExpect(status().is4xxClientError());
+            assertThat(confirm(first.accessToken(), payload).path("successfulRows").asInt()).isEqualTo(1);
+            assertThat(jdbc.sql("SELECT user_id FROM transactions WHERE description='Demo-only receipt'")
+                    .query(java.util.UUID.class).list()).containsExactly(first.user().id());
+            jdbc.sql("UPDATE users SET demo_expires_at=now()-interval '1 second' WHERE id=:id")
+                    .param("id", first.user().id()).update();
+            mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + first.accessToken()))
+                    .andExpect(status().is4xxClientError());
+            demos.purgeExpired();
+            assertThat(jdbc.sql("SELECT count(*) FROM transactions WHERE user_id=:id")
+                    .param("id", first.user().id()).query(Long.class).single()).isZero();
+            assertThat(jdbc.sql("SELECT count(*) FROM users WHERE id=:id")
+                    .param("id", first.user().id()).query(Long.class).single()).isZero();
+            for (var active : List.of(second.accessToken(), personal)) {
+                mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + active))
+                        .andExpect(status().isOk());
+            }
+        } finally {
+            jdbc.sql("UPDATE users SET account_status='SUSPENDED' WHERE email='demo@finsight.local'").update();
+        }
+    }
+
+    @Test
+    void dashboardKeepsIncomeSpendingAndComparisonsInTheOwnersBaseCurrency() throws Exception {
+        var owner = register("currency-cards@example.test");
+        var inr = account(owner, "INR");
+        var usd = account(owner, "USD");
+        datedExpense(owner, inr, "INR", "Tea", 45, "2025-06-01");
+        datedExpense(owner, usd, "USD", "Dinner", 12, "2025-06-01");
+        datedExpense(owner, usd, "USD", "Lunch", 10, "2025-05-01");
+        create("/api/v1/transactions", owner, Map.of("accountId", usd, "direction", "CREDIT",
+                "currency", "USD", "amount", 100, "description", "Deposit", "transactionDate", "2025-06-02"), "id");
+        mvc.perform(get("/api/v1/dashboard/summary?month=2025-06").header("Authorization", "Bearer " + owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalExpense").value(45))
+                .andExpect(jsonPath("$.data.previousMonthExpense").value(0))
+                .andExpect(jsonPath("$.data.totalIncome").value(0))
+                .andExpect(jsonPath("$.data.netCashFlow").value(-45));
+    }
+
     @Test
     void legacyDemoIsDisabledWithoutLocalConfiguration() {
         String status = jdbc.sql("SELECT account_status FROM users WHERE email = :email")

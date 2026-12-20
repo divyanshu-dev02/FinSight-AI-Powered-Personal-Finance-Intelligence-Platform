@@ -82,7 +82,7 @@ export function DashboardPage() {
 
       <section className="overview" aria-labelledby="overview-title">
         <div className="dashboard-section-heading">
-          <div><h2 id="overview-title">Financial overview</h2><p>Balances and monthly activity in {currency}.</p></div>
+          <div><h2 id="overview-title">Financial overview</h2><p>Monthly activity includes {currency} transactions only. See Spending trend for other currencies.</p></div>
           <div className="month-tools">
             {month !== currentMonth && <button type="button" className="dashboard-text-button" onClick={() => setMonth(currentMonth)}>This month</button>}
             <div className="month-picker">

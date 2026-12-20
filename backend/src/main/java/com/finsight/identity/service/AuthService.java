@@ -30,29 +30,33 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final long refreshTtlSeconds;
+    private final DemoWorkspaces demoWorkspaces;
 
     public AuthService(
             UserRepository userRepository,
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+            DemoWorkspaces demoWorkspaces,
             @Value("${jwt.refresh-ttl-seconds:2592000}") long refreshTtlSeconds) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.demoWorkspaces = demoWorkspaces;
         this.refreshTtlSeconds = refreshTtlSeconds;
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        if (email.endsWith(DemoWorkspaces.DOMAIN) || userRepository.existsByEmail(email)) {
             throw new BusinessException("EMAIL_ALREADY_EXISTS", "A user with this email already exists");
         }
 
         User user = new User(
                 UUID.randomUUID(),
-                request.email().toLowerCase().trim(),
+                email,
                 passwordEncoder.encode(request.password()),
                 request.displayName().trim()
         );
@@ -67,7 +71,7 @@ public class AuthService {
         User user = userRepository.findByEmail(request.email().toLowerCase().trim())
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
-        if (user.getAccountStatus() != AccountStatus.ACTIVE || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.getDemoExpiresAt() != null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BadCredentialsException("Invalid email or password");
         }
 
@@ -85,6 +89,9 @@ public class AuthService {
     @Transactional
     public Optional<AuthResponse> demoLogin(boolean hosted) {
         return activeDemo(hosted).map(user -> {
+            if (hosted) {
+                return createAuthSession(demoWorkspaces.open(jwtService.getAccessTtlSeconds()));
+            }
             user.setLastLoginAt(Instant.now());
             return createAuthSession(user);
         });
@@ -110,7 +117,7 @@ public class AuthService {
         }
 
         User user = storedToken.getUser();
-        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+        if (user.getAccountStatus() != AccountStatus.ACTIVE || user.isDemoExpired()) {
             throw new BadCredentialsException("User account is unavailable");
         }
 
@@ -137,6 +144,9 @@ public class AuthService {
         String tokenHash = hashToken(rawRefreshToken);
 
         Instant expiresAt = Instant.now().plusSeconds(refreshTtlSeconds);
+        if (user.getDemoExpiresAt() != null && user.getDemoExpiresAt().isBefore(expiresAt)) {
+            expiresAt = user.getDemoExpiresAt();
+        }
         RefreshToken refreshToken = new RefreshToken(user, tokenHash, expiresAt, null);
         refreshTokenRepository.save(refreshToken);
 

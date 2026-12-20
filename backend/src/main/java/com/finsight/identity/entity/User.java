@@ -43,6 +43,15 @@ public class User {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "demo_expires_at")
+    private Instant demoExpiresAt;
+
+    public Instant getDemoExpiresAt() { return demoExpiresAt; }
+    public void setDemoExpiresAt(Instant expiresAt) { this.demoExpiresAt = expiresAt; }
+    public boolean isDemoExpired() {
+        return demoExpiresAt != null && !demoExpiresAt.isAfter(Instant.now());
+    }
+
     public User() {
     }
 
