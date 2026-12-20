@@ -101,14 +101,16 @@ final class StatementTableParser {
         return new CsvColumnMapping(date, description, merchant, amount, debit, credit, category, "AUTO");
     }
 
-    record ExtraColumns(String direction, String currency) {}
+    record ExtraColumns(String direction, String currency, String balance, String opening, String closing) {}
 
     static ExtraColumns extraColumns(List<String> fields) {
         var headers = indexed(fields);
         return new ExtraColumns(
                 column(headers, "direction", "drcr", "crdr", "debitcredit", "creditdebit", "debitcreditindicator",
                         "drcrindicator", "transactiondirection", "transactiontype", "txntype", "type"),
-                column(headers, "currency", "currencycode", "ccy", "transactioncurrency", "txncurrency"));
+                column(headers, "currency", "currencycode", "ccy", "transactioncurrency", "txncurrency"),
+                column(headers, "balance", "closingbalance", "runningbalance", "availablebalance", "balanceinr"),
+                column(headers, "openingbalance"), column(headers, "statementclosingbalance"));
     }
 
     static LocalDate date(String raw) {
@@ -245,8 +247,12 @@ final class StatementTableParser {
             }
             var side = agree(indicator, selected.marker());
             if (side == null) throw new IllegalArgumentException("Specify debit or credit with DR/CR, +/- or separate columns.");
+            var evidence = com.finsight.imports.dto.StatementEvidence.table(
+                    extras.balance == null ? null : amount(read.apply(extras.balance)),
+                    extras.opening == null ? null : amount(read.apply(extras.opening)),
+                    extras.closing == null ? null : amount(read.apply(extras.closing)));
             return new ParsedRow(true, date, description == null ? "Imported Transaction" : description, merchant,
-                    selected.value().setScale(4, RoundingMode.UNNECESSARY), side, category, null, currency(amountColumn, code, selected));
+                    selected.value().setScale(4, RoundingMode.UNNECESSARY), side, category, null, currency(amountColumn, code, selected)).withEvidence(evidence);
         } catch (IllegalArgumentException exception) {
             // Keep the row identifiable in review without displaying an untrusted amount.
             return new ParsedRow(false, date, description, merchant, null, null, category, exception.getMessage(), code);

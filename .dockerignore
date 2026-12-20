@@ -1,0 +1,5 @@
+# The root runtime image only needs the verified application jar.
+**
+!backend/
+!backend/target/
+!backend/target/*.jar

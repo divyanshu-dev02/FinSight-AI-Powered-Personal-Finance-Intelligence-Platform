@@ -89,7 +89,7 @@ export function AccountsPage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<AccountFormData>({
+  } = useForm<z.input<typeof accountSchema>, unknown, AccountFormData>({
     resolver: zodResolver(accountSchema),
     defaultValues: {
       type: 'BANK_ACCOUNT',

@@ -12,5 +12,6 @@ public record CsvPreviewResponse(
     int totalRows,
     int validRows,
     int duplicateRows,
-    int errorRows
+    int errorRows,
+    com.finsight.imports.service.StatementChecks.Summary reconciliation
 ) {}

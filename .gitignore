@@ -47,3 +47,6 @@ playwright-report/
 
 # === Private Study Notes (separate private repo) ===
 project-notes/
+
+# Self-hosted OCR assets copied by Vite
+frontend/public/ocr/

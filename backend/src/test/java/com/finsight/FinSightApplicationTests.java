@@ -572,7 +572,7 @@ class FinSightApplicationTests {
         var review = Map.of("rowNumber", 2,
                 "categoryId", "00000000-0000-0000-0000-000000000018", "saveRule", true);
         var payload = Map.of("fileToken", previewToken, "accountId", account, "skipDuplicates", true,
-                "reviews", List.of(review));
+                "reviews", List.of(review), "reviewedExceptions", true);
         var first = confirm(token, payload);
         assertThat(first.path("successfulRows").asInt()).isEqualTo(1);
         assertThat(first.path("duplicateRows").asInt()).isEqualTo(2);
@@ -600,6 +600,49 @@ class FinSightApplicationTests {
                 "skipDuplicates", true, "reviews", List.of(Map.of("rowNumber", 1, "saveRule", false))));
         mvc.perform(get("/api/v1/transactions").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.content[0].categoryId").doesNotExist());
+    }
+
+    @Test
+    void narrationEstimatesAreReviewableAndLearnedUpiRulesStayPrivate() throws Exception {
+        String token = register("narration-test@example.test");
+        String account = account(token, "INR");
+        var preview = preview(token, account, """
+                Date,Description,Debit,Credit
+                2026-11-01,UPI/DR/123456789012/Someone/corner42@bank,20,
+                2026-11-01,UPI/DR/123456789013/zepto@pay,500,
+                2026-11-01,UPI/DR/123456789014/chaayos@bank,75,
+                2026-11-01,UPI/CR/123456789015/zepto@pay,,500
+                2026-11-01,IMPS BRN SALARY TRF BY-SAMPLE,,900
+                2026-11-01,NEFT Dr-123-LOAN EMI,90,
+                2026-11-01,UPI/DR/123456789016/zepto@pay/REFUND,10,
+                2026-11-01,UPI/DR/123456789017/zepto@bank/uber@pay,20,
+                """);
+        var rows = preview.path("previewRows");
+        assertThat(rows.get(0).hasNonNull("estimatedCategory")).isFalse();
+        assertThat(rows.get(0).path("normalizedMerchant").asText()).isEqualTo("corner42@bank");
+        assertThat(rows.get(1).path("estimatedCategory").asText()).isEqualTo("Groceries");
+        assertThat(rows.get(2).path("estimatedCategory").asText()).isEqualTo("Café purchases");
+        assertThat(rows.get(3).hasNonNull("estimatedCategory")).isFalse();
+        assertThat(rows.get(4).path("estimatedCategory").asText()).isEqualTo("Salary");
+        assertThat(rows.get(5).path("estimatedCategory").asText()).isEqualTo("Loan Payment");
+        assertThat(rows.get(6).path("estimatedCategory").asText()).isEqualTo("Refund or reversal");
+        assertThat(rows.get(7).hasNonNull("estimatedCategory")).isFalse();
+        assertThat(rows.get(7).path("normalizedMerchant").asText()).isEmpty();
+        confirm(token, Map.of("fileToken", preview.path("fileToken").asText(), "accountId", account,
+                "skipDuplicates", true, "reviews", List.of(Map.of("rowNumber", 1,
+                        "categoryId", "00000000-0000-0000-0000-000000000011", "saveRule", true))));
+        String later = """
+                Date,Description,Debit,Credit
+                2026-11-02,UPI/DR/222222222222/CORNER42@bank,30,
+                2026-11-02,UPI/CR/333333333333/corner42@bank,,30
+                """;
+        var next = preview(token, account, later).path("previewRows");
+        assertThat(next.get(0).path("suggestedCategoryName").asText()).isEqualTo("Dining Out");
+        assertThat(next.get(0).path("savedRule").asBoolean()).isTrue();
+        assertThat(next.get(1).path("savedRule").asBoolean()).isFalse();
+        String other = register("narration-other@example.test");
+        assertThat(preview(other, account(other, "INR"), later).path("previewRows").get(0)
+                .path("savedRule").asBoolean()).isFalse();
     }
 
     @Test
@@ -701,7 +744,7 @@ class FinSightApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
 
         var request = Map.of("fileToken", fileToken, "accountId", account,
-                "skipDuplicates", true, "keepDuplicateRows", List.of(2, 3));
+                "skipDuplicates", true, "keepDuplicateRows", List.of(2, 3), "reviewedExceptions", true);
         var batch = confirm(token, request);
         assertThat(batch.path("successfulRows").asInt()).isEqualTo(4);
         assertThat(batch.path("duplicateRows").asInt()).isEqualTo(1);
@@ -886,6 +929,92 @@ class FinSightApplicationTests {
         PostgreSQLContainer<?> postgres() {
             return new PostgreSQLContainer<>("postgres:16-alpine");
         }
+    }
+
+    @Test
+    void queuedPreviewRemainsPrivateAndDoesNotImport() throws Exception {
+        String owner = register("job-owner@example.test"), other = register("job-other@example.test");
+        String id = account(owner, "INR");
+        String base = "/api/v1/transactions/import/jobs";
+        var file = new MockMultipartFile("file", "sample.csv", "text/csv",
+                "Date,Description,Debit\n2024-02-01,Sample,1.25".getBytes(StandardCharsets.UTF_8));
+        var start = mvc.perform(multipart(base).file(file).param("accountId", id)
+                .header("Authorization", "Bearer " + owner)).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.state").value("PENDING")).andReturn().getResponse();
+        String url = base + "/" + json.readTree(start.getContentAsString()).path("data").path("id").asText();
+        mvc.perform(get(url).header("Authorization", "Bearer " + other)).andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url)
+                .header("Authorization", "Bearer " + other)).andExpect(status().isBadRequest());
+        for (int i = 0; i < 100; i++) {
+            var body = mvc.perform(get(url).header("Authorization", "Bearer " + owner))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            if (body.contains("READY_FOR_REVIEW")) break;
+            Thread.sleep(25);
+        }
+        mvc.perform(get(url).header("Authorization", "Bearer " + owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.preview.previewRows[0].exactAmount").value("1.2500"));
+        mvc.perform(get("/api/v1/transactions/imports").header("Authorization", "Bearer " + owner))
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @Test
+    void correctedPreviewIsPrivateAndRebalancesBeforeExplicitConfirmation() throws Exception {
+        String token = register("correct-owner@example.test"), other = register("correct-other@example.test");
+        String id = account(token,"INR");
+        var p = preview(token, id, """
+            Date,Description,Debit,Credit,Balance,Opening Balance,Statement Closing Balance
+            2024-02-01,UPI/DR/111122223333/Rahul/rahul@upi,25,,75,100,65
+            2024-02-02,Check me,19,,65,,
+            """);
+        assertThat(p.path("errorRows").asInt()).isEqualTo(1);
+        String original = p.path("fileToken").asText();
+        mvc.perform(post("/api/v1/transactions/import/confirm").header("Authorization","Bearer "+token)
+                .contentType("application/json").content(json.writeValueAsBytes(Map.of("fileToken",original,"accountId",id))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("REVIEW_REQUIRED"));
+        var correction = Map.of("rowNumber",2,"date","2024-02-02","merchant","Rahul","description","Reviewed",
+                "amount","10.00","direction","DEBIT","confirmed",true);
+        String url = "/api/v1/transactions/import/previews/"+original+"/correct";
+        mvc.perform(post(url).header("Authorization","Bearer "+other).contentType("application/json")
+                .content(json.writeValueAsBytes(correction))).andExpect(status().isBadRequest());
+        String next = mvc.perform(post(url).header("Authorization","Bearer "+token).contentType("application/json")
+                .content(json.writeValueAsBytes(correction))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reconciliation.status").value("MATCH"))
+                .andExpect(jsonPath("$.data.errorRows").value(0)).andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/api/v1/transactions/import/previews/"+original+"/rows").header("Authorization","Bearer "+token))
+                .andExpect(status().isBadRequest());
+        var payload=Map.of("fileToken",json.readTree(next).path("data").path("fileToken").asText(),
+                "accountId",id,"reviewedExceptions",true);
+        assertThat(confirm(token,payload).path("successfulRows").asInt()).isEqualTo(2);
+        assertThat(ledgerChat(token,"How much did I send to Rahul in February 2024?").path("answer").asText()).contains("INR 35.00");
+        assertThat(ledgerChat(other,"How much did I send to Rahul in February 2024?").path("answer").asText()).doesNotContain("35.00");
+        assertThat(ledgerChat(token,"How much did Rahul send me in February 2024?").path("answer").asText()).contains("No matching");
+        verifyNoInteractions(copilotModel);
+    }
+
+    @Test
+    void explicitTransferAndRuleChangesStayInOwnerScope() throws Exception {
+        String owner = register("pair-review@example.test"), other = register("pair-other@example.test");
+        String first = account(owner,"INR");
+        String second = create("/api/v1/accounts",owner,Map.of("name","Savings","type","BANK_ACCOUNT","currency","INR"),"id");
+        var debit = preview(owner,first,"Date,Description,Debit,Credit\n2024-02-10,UPI/DR/888811112222/Sample/corner@upi,25,\n");
+        confirm(owner, Map.of("fileToken",debit.path("fileToken").asText(),"accountId",first,"reviews",
+                List.of(Map.of("rowNumber",1,"categoryId","00000000-0000-0000-0000-000000000011","saveRule",true))));
+        String rules = "/api/v1/transactions/import/rules";
+        mvc.perform(get(rules).header("Authorization","Bearer "+other)).andExpect(jsonPath("$.data").isEmpty());
+        var change = Map.of("merchant","corner@upi","direction","DEBIT","categoryId","00000000-0000-0000-0000-000000000018");
+        mvc.perform(put(rules).header("Authorization","Bearer "+other).contentType("application/json")
+                .content(json.writeValueAsBytes(change))).andExpect(status().isBadRequest());
+        mvc.perform(put(rules).header("Authorization","Bearer "+owner).contentType("application/json")
+                .content(json.writeValueAsBytes(change))).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].categoryId").value(change.get("categoryId")));
+        mvc.perform(put(rules).header("Authorization","Bearer "+owner).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("merchant","corner@upi","direction","DEBIT"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        var credit = preview(owner,second,"Date,Description,Debit,Credit\n2024-02-10,UPI/CR/888811112222/Sample,,25\n");
+        assertThat(credit.path("previewRows").get(0).hasNonNull("possibleTransferId")).isTrue();
+        var payload = Map.of("fileToken",credit.path("fileToken").asText(),"accountId",second,"transferRows",List.of(1));
+        assertThat(confirm(owner,payload).path("successfulRows").asInt()).isEqualTo(1);
+        assertThat(ledgerChat(owner,"Internal transfers February 2024").path("answer").asText()).contains("INR 25.00");
+        assertThat(ledgerChat(owner,"Spending February 2024").path("answer").asText()).contains("No matching");
     }
 
     @Test

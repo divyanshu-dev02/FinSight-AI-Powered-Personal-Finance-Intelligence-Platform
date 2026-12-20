@@ -22,7 +22,9 @@ public record ConfirmImportRequest(
 
     @Size(max = 10_000) List<@NotNull @Valid RowReview> reviews,
 
-    @Size(max = 10_000) Set<@NotNull @Positive Integer> keepDuplicateRows
+    @Size(max = 10_000) Set<@NotNull @Positive Integer> keepDuplicateRows,
+    @Size(max = 10_000) Set<@NotNull @Positive Integer> transferRows,
+    boolean reviewedExceptions
 ) {
     public record RowReview(@Positive int rowNumber, UUID categoryId, boolean saveRule) {}
 }

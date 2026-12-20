@@ -27,6 +27,18 @@ demo-seed:
 
 # ── Backend (Spring Boot / Maven) ─────────────────────────────
 
+## Optional native fallback for direct API clients on macOS
+ifeq ($(shell uname -s),Darwin)
+ifneq ($(shell xcrun --find swiftc 2>/dev/null),)
+backend/target/statement-vision: backend/ocr/StatementVision.swift
+	mkdir -p backend/target
+	xcrun swiftc -O $< -o $@
+
+backend-run-vision: backend/target/statement-vision
+	FINSIGHT_OCR_EXECUTABLE="$(CURDIR)/backend/target/statement-vision" $(MAKE) backend-run
+endif
+endif
+
 ## Run the backend in local profile
 backend-run:
 	cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local

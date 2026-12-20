@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkBalances, defaults, filterStatement, money, percentage, prepareRows, summarize, units,
+  askSelection, checkBalances, defaults, filterStatement, money, percentage, prepareRows, summarize, units,
   type CsvPreviewRow, type Entry, type Filters,
 } from './statementAnalysis';
 
@@ -145,5 +145,97 @@ describe('statement report', () => {
     expect(small.get('tea')).toMatchObject({ count: 2, total: 500_000n });
     expect(small.get('transfers')).toMatchObject({ count: 2, total: 1_050_000n });
     expect(payees).toContainEqual({ name: 'Chai Point', count: 2, total: 500_000n });
+  });
+});
+
+it('respects an abstention, a café estimate and a user correction over the payment channel', () => {
+  const all = entries(
+    row(1, '20', { description: 'NEFT/UPI/Tea', categoryEvidence: 'Conflicting category signals' }),
+    row(2, '40', { description: 'IMPS/chaayos', estimatedCategory: 'Café purchases', categoryEvidence: 'Merchant' }),
+    row(3, '40', { description: 'IMPS/Tea', savedRule: true, suggestedCategoryName: 'Transportation' }),
+  );
+  expect(all.map(item => item.group)).toEqual(['Uncategorized', 'Café purchases · estimated', 'Transportation']);
+  expect(select(all, { focus: 'tea' })).toEqual([2]);
+  expect(select(all, { focus: 'transfers' })).toEqual([]);
+});
+
+it('separates credits and debit channels and treats repeats only as candidates', () => {
+  const sample = { narration: { counterparty: 'Rahul Kumar', channel: 'NEFT' } };
+  const rows = entries(row(1, '25.0000', sample), row(2, '25.0000', { ...sample, date:'2025-07-01' }),
+    row(3, '25.0000', { ...sample, date:'2025-08-01' }), row(4, '100.0000', { ...sample, direction: 'CREDIT' }));
+  expect(select(rows, {channel:'NEFT',direction:'DEBIT'})).toEqual([1,2,3]);
+  const result = summarize(rows, 1000000n);
+  expect(result.channels[0]).toEqual({ name:'NEFT', count:3, total:750000n });
+  expect(result.sources[0]?.total).toBe(1000000n);
+  expect(result.recurring).toHaveLength(1);
+  expect(result.small.has('tea')).toBe(false);
+});
+
+describe('local preview questions', () => {
+  const items = entries(row(1, '1.0001', {merchant:'Rahul'}), row(2, '5.10', {merchant:'Rahul'}),
+    row(3, '999', {merchant:'Rahul', validationError:'Review'}),
+    row(4, '8.70', {merchant:'Rahul', direction:'CREDIT'}), row(5, '10', {merchant:'Rahul Sharma'}));
+  const ask = (q:string) => askSelection(q, summarize(items, 20000n), 'INR', 20000n);
+  it('keeps directions separate, ignores errors and only totals exact matches', () => {
+    expect(ask('How much did I send to Rahul?').text).toContain('₹6.1001');
+    expect(ask('How much money did I send to Rahul?').text).toContain('₹6.1001');
+    expect(ask('How much did Rahul send me?').text).toContain('₹8.70');
+    expect(ask('Most frequent payee').filter?.payee).toBe('Rahul');
+    expect(ask('Who received most of my money?').filter?.payee).toBe('Rahul Sharma');
+    expect(ask('Small payments').text).toContain('₹1.0001');
+    expect(ask('How much did I send to Rahul last month?').filter).toBeUndefined();
+  });
+  it('declines to merge different UPI addresses or broaden a filter', () => {
+    const people = entries(...['one@upi','two@upi'].map((vpa,i) =>
+      row(i+1, '2', {narration: {counterparty:'Raj', vpa}})));
+    expect(askSelection('Paid to Raj', summarize(people, 0n), 'INR', 0n).text).toContain('Several');
+    expect(ask('Top payee last week').filter).toBeUndefined();
+  });
+});
+
+it('separates unsuccessful rows from posted refunds and preserves channel direction', () => {
+  const rows = entries(
+    row(1,'99',{description:'FAILED-INSUFFICIENT FUNDS', validationError:'Check'}),
+    row(2,'7.05',{description:'REVERSAL',direction:'CREDIT',narration:{channel:'UPI'}}),
+    row(3,'40.10',{narration:{channel:'UPI'}}),
+    row(4,'99.00',{narration:{channel:'NEFT'}})
+  );
+  expect(select(rows,{review:'failed'})).toEqual([1]);
+  expect(select(rows,{review:'reversals'})).toEqual([2]);
+  const ask = (q:string) => askSelection(q,summarize(rows,0n),'INR',0n);
+  expect(ask('How much did I spend through UPI?').text).toContain('₹40.10');
+  expect(ask('Largest payment').text).toContain('₹99.00');
+  expect(ask('Show all NEFT payments').filter).toEqual({channel:'NEFT'});
+  expect(ask('Which transactions appear to be reversals?').text).toContain('₹7.05');
+});
+
+describe('synthetic personal account and card movements', () => {
+  it('separates everyday UPI, rent, investment and monthly subscriptions from incoming salary', () => {
+    const personal = entries(
+      row(1, '40000', {direction:'CREDIT', description:'Salary', categoryName:'Salary'}),
+      row(2, '8500', {description:'Rent',categoryName:'Rent',narration:{channel:'NEFT'}}),
+      row(3, '121.05', {merchant:'Swiggy',narration:{channel:'UPI'}}),
+      row(4, '400', {merchant:'Grocer',narration:{channel:'UPI'}}),
+      row(5, '2500', {description:'SIP',categoryName:'Investments'}),
+      row(6, '999', {description:'Online shopping',narration:{channel:'POS'}}),
+      row(7, '850', {description:'Fuel',narration:{channel:'POS'}}),
+      ...['04','05','06'].map((m,i)=>row(i+8,'149',{date:'2025-'+m+'-02',merchant:'Example subscription'}))
+    );
+    const result = summarize(personal,0n);
+    expect(result.credits).toBe(units('40000'));
+    expect(result.debits).toBe(units('13817.05'));
+    expect(result.recurring[0]?.total).toBe(units('447'));
+    expect(select(personal,{channel:'UPI'})).toEqual([3,4]);
+  });
+  it('retains refunds, purchase and card payments as distinct entries', () => {
+    const card = entries(
+      row(1,'500.25',{description:'Card purchase'}),
+      row(2,'250.25',{direction:'CREDIT',description:'Refund'}),
+      row(3,'250.00',{direction:'CREDIT',description:'Card bill paid',categoryName:'Transfers'})
+    );
+    const result = summarize(card,0n);
+    expect(result.net).toBe(0n);
+    expect(result.reversals.credits).toBe(units('250.25'));
+    expect(select(card,{review:'reversals'})).toEqual([2]);
   });
 });

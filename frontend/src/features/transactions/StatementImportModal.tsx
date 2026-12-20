@@ -7,8 +7,10 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
 import { ChartNoAxesCombined, FileSpreadsheet, FileText, UploadCloud } from 'lucide-react';
-import { checkBalances, defaults, filterStatement, money, prepareRows, units } from './statementAnalysis';
+import { checkBalances, figure, defaults, filterStatement, money, prepareRows, units } from './statementAnalysis';
 import type { CsvPreviewRow, Filters, RowReview } from './statementAnalysis';
+import { EditRow, RowDetails, RuleManager } from './StatementReview';
+import { StatementQuality, type Reconciliation } from './StatementInsights';
 import { StatementReport } from './StatementReport';
 
 interface CsvColumnMapping {
@@ -33,6 +35,38 @@ interface CsvPreviewResponse {
   validRows: number;
   duplicateRows: number;
   errorRows: number;
+  reconciliation?: Reconciliation;
+}
+
+interface AnalysisJob { id: string; state: string; message?: string; preview?: CsvPreviewResponse }
+
+async function analyzeLargeFile(form: FormData, signal: AbortSignal, progress: (text: string) => void) {
+  const base = '/transactions/import/jobs';
+  progress('Submitting for validation…');
+  const start = await api.post<ApiResponse<AnalysisJob>>(base, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  const path = base + '/' + start.data.data.id;
+  const deadline = Date.now() + 130_000;
+  let complete = false;
+  try {
+    for (let i = 0; Date.now() < deadline && !signal.aborted; i++) {
+      await new Promise(resolve => setTimeout(resolve, Math.min(200 + i * 100, 1500)));
+      if (signal.aborted) break;
+      const job = (await api.get<ApiResponse<AnalysisJob>>(path)).data.data;
+      if (signal.aborted) break;
+      if (job.preview) {
+        complete = true;
+        return job.preview;
+      }
+      if (job.state !== 'PENDING' && job.state !== 'PROCESSING') {
+        complete = true;
+        throw new Error(job.message || 'Analysis stopped. Upload the statement again.');
+      }
+      progress(job.state === 'PENDING' ? 'Waiting for validation…' : 'Checking entries and balances…');
+    }
+    throw new Error(signal.aborted ? 'Statement analysis cancelled.' : 'Validation timed out. Try a smaller file.');
+  } finally {
+    if (!complete) await api.delete(path).catch(() => undefined);
+  }
 }
 
 interface ImportBatch {
@@ -57,6 +91,12 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
+  const [ack, setAck] = useState(false);
+  const [linkRows, setLinkRows] = useState<number[]>([]);
+  const [editing, setEditing] = useState<number>();
+  const scanAbort = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => scanAbort.current?.abort(), []);
+  const [scanProgress, setScanProgress] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [previewData, setPreviewData] = useState<CsvPreviewResponse | null>(null);
   const [reviews, setReviews] = useState<Record<number, RowReview>>({});
@@ -125,10 +165,21 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
       formData.append('file', selectedFile);
       formData.append('accountId', selectedAccountId);
       formData.append('includeAllRows', 'true');
-      if (fileFormat === 'PDF' && pdfPassword) {
-        formData.append('password', pdfPassword);
+      const controller = new AbortController();
+      scanAbort.current = controller;
+      setScanProgress('Checking file…');
+      if (fileFormat === 'PDF') {
+        if (pdfPassword) formData.append('password', pdfPassword);
+        setScanProgress('Checking PDF…');
+        const { scanPdf } = await import('./scanPdf');
+        const pages = await scanPdf(selectedFile, pdfPassword, setScanProgress, controller.signal);
+        if (controller.signal.aborted) throw new Error("Statement analysis cancelled.");
+        if (pages) formData.append('scan', JSON.stringify(pages));
+        setScanProgress(pages ? 'Checking balances…' : 'Reading PDF pages…');
       }
 
+      if (formData.has('scan') || selectedFile.size > 1024 * 1024)
+        return analyzeLargeFile(formData, controller.signal, setScanProgress);
       const res = await api.post<ApiResponse<CsvPreviewResponse>>(
         '/transactions/import/preview',
         formData,
@@ -142,6 +193,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
         setErrorMessage('This preview is incomplete. Refresh FinSight and try the upload again.');
         return;
       }
+      setAck(false);
+      setLinkRows([]);
+      setKeep(new Set());
+      setEditing(undefined);
       setBalances({ opening: '', closing: '' });
       setPreviewData(data);
       setPage(0);
@@ -152,11 +207,37 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
       setShowPassword(false);
       setPdfPassword('');
       setStep('PREVIEW');
+      requestAnimationFrame(() => document.getElementById('statement-import-title')?.closest('[role="dialog"]')?.scrollTo?.(0,0));
       setErrorMessage(null);
     },
     onError: (err: unknown) => {
       const error = err as { response?: { data?: { error?: { message?: string } } }; message?: string };
       setErrorMessage(error.response?.data?.error?.message || error.message || 'Failed to process statement file');
+    },
+  });
+
+  const editRow = editing ? rows[editing - 1] : undefined;
+  const scanPages = new Set(rows.map(r => r.scanPage).filter(Boolean)).size;
+  const needsReview = !!(previewData?.errorRows || scanPages || rows.some(r => r.source?.original));
+  const rec = previewData?.reconciliation;
+  const integrity = rec?.status === 'MATCH' ? 'Opening and closing balances reconcile.'
+    : rec?.status === 'MISMATCH' ? 'Closing balance mismatch. Check the original before importing.'
+    : rec?.status === 'PARTIAL' ? 'Partial totals. Excluded entries may change these figures.'
+    : 'A full opening and closing balance check is unavailable.';
+  const correct = useMutation({
+    gcTime: 0,
+    mutationFn: async (changes: object) => (await api.post<ApiResponse<CsvPreviewResponse>>(
+      '/transactions/import/previews/' + previewData!.fileToken + '/correct', changes)).data.data,
+    onSuccess: data => {
+      setPreviewData(data);
+      setReviews(previous => Object.fromEntries(Object.entries(previous).filter(([n]) => Number(n) !== editing)));
+      setAck(false);
+      setEditing(undefined);
+      setLinkRows([]);
+      setKeep(new Set());
+      setFilters(defaults);
+      setPage(Math.floor(((editing ?? 1)-1)/25));
+      setErrorMessage(null);
     },
   });
 
@@ -168,6 +249,8 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
         accountId: selectedAccountId,
         mapping: previewData.suggestedMapping,
         skipDuplicates,
+        reviewedExceptions: ack,
+        transferRows: linkRows.filter(n => rows[n-1]?.included),
         keepDuplicateRows: skipDuplicates ? [...keep] : [],
         reviews: Object.values(reviews).filter(review => rows[review.rowNumber - 1]?.included),
       };
@@ -216,6 +299,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
 
   const handleReset = () => {
     setStep('UPLOAD');
+    correct.reset();
+    setEditing(undefined);
+    setAck(false);
+    setLinkRows([]);
     previewMutation.reset();
     setBalances({ opening: '', closing: '' });
     setShowPassword(false);
@@ -234,7 +321,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4 backdrop-blur-xs">
-      <div role="dialog" aria-modal="true" aria-labelledby="statement-import-title" className="w-full max-w-4xl max-h-[94dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-5 sm:px-6 shadow-2xl border border-gray-100">
+      <div role="dialog" aria-modal="true" aria-labelledby="statement-import-title" className="w-full max-w-5xl max-h-[94dvh] overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-5 sm:px-6 shadow-2xl border border-gray-100">
         {/* Modal Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 bg-white py-3">
           <div className="flex items-center gap-3">
@@ -251,13 +338,19 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
           <button
             onClick={handleReset}
             aria-label="Close statement import"
-            disabled={confirmMutation.isPending || previewMutation.isPending}
+            disabled={confirmMutation.isPending || previewMutation.isPending || correct.isPending}
             className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
           >
             ✕
           </button>
         </div>
 
+        {step === 'UPLOAD' && !previewMutation.isPending && <RuleManager />}
+        {previewMutation.isPending && (scanProgress.startsWith('Reading scan') ||
+          /^(Submitting|Waiting|Checking entries)/.test(scanProgress)) &&
+          <button className="mt-3 text-sm text-blue-700 underline" type="button" onClick={() => {
+            scanAbort.current?.abort(); setScanProgress('Stopping analysis…');
+          }}>Cancel analysis</button>}
         {errorMessage && (
           <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 border border-red-200 text-xs text-red-700 flex items-center gap-2">
             <span className="text-base">⚠️</span>
@@ -346,7 +439,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                         className="sr-only"
                       />
                     </label>
-                    <p className="text-xs text-gray-400 mt-1">Text PDF, Excel (.xlsx, .xls), CSV or delimited TSV/TXT · 10 MB · 10,000 rows</p>
+                    <p className="text-xs text-gray-400 mt-1">PDF, Excel (.xlsx, .xls), CSV or delimited TSV/TXT · 10 MB · 10,000 rows</p>
                   </div>
                   {selectedFile && (
                     <div className="inline-flex max-w-full break-all items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800">
@@ -361,7 +454,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
             </div>
 
             <p className="text-xs leading-5 text-gray-600">
-              Scans and some PDF layouts cannot be read reliably. Compare the row count and amounts with your original.
+              Compare row counts and balances with your statement before importing.
               FinSight processes your file on the server. The preview expires after 20 minutes. No transactions are saved until you confirm.
             </p>
             {fileFormat === 'PDF' && (
@@ -387,7 +480,7 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   className="block w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
                 />
                 <p className="text-[11px] text-amber-800">
-                  Enter the password provided by your bank. It is used to open this PDF.
+                  Only enter a password for protected PDFs. Supported INR scans (up to 12 pages) are read on this device. FinSight receives the file, password if required and extracted rows for validation.
                 </p>
               </div>
             )}
@@ -405,10 +498,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 type="button"
                 disabled={!selectedFile || !account || fileFormat === 'UNKNOWN' || previewMutation.isPending}
                 onClick={() => previewMutation.mutate()}
-                className="action-button action-primary"
+                className="action-button action-primary" aria-live="polite"
               >
                 {previewMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
-                Parse & Preview Statement
+                {previewMutation.isPending ? (scanProgress || 'Checking file…') : 'Parse & Preview Statement'}
               </button>
             </div>
           </fieldset>
@@ -416,9 +509,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
 
         {step === 'PREVIEW' && previewData && account && (
           <div className="mt-4 space-y-4">
+            {rec && <StatementQuality rows={rows} rec={rec} message={integrity} currency={account.currency} />}
             <StatementReport rows={rows} matches={selection.rows} filters={filters}
               currency={account.currency} update={update} error={selection.error}
-              balanceMessage={balanceCheck?.message} />
+              balanceMessage={[rec && integrity, rec?.difference != null && ('Calculated ' + figure(rec.observedClosing,account.currency) + ' · Reported ' + figure(rec.closing,account.currency) + ' · Difference ' + figure(rec.difference,account.currency)), balanceCheck?.message].filter(Boolean).join(' ')} />
             <details className="rounded-xl border border-gray-200 p-3 text-sm">
               <summary className="cursor-pointer font-semibold">Check bank balances · optional</summary>
               <p className="mt-2 text-xs leading-5 text-gray-600">
@@ -466,6 +560,13 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               </div>
             </div>}
               {/* Statement rows */}
+              {editRow && <div id="statement-edit">
+                <EditRow key={editRow.rowNumber} row={editRow} cancel={() => setEditing(undefined)}
+                  submit={v => correct.mutate(v)} busy={correct.isPending} />
+                {correct.isError && <p className="mt-2 text-sm text-red-700" role="alert">
+                  {(correct.error as {response?:{data?:{error?:{message:string}}}}).response?.data?.error?.message || 'Check the date, direction and exact amount.'}
+                </p>}
+              </div>}
               <div key={currentPage} className="statement-rows max-h-[60vh] overflow-auto rounded-xl border border-gray-200">
                 <table className="min-w-full divide-y divide-gray-200 text-xs">
                   <thead className="bg-gray-50 text-gray-600 uppercase tracking-wider text-left font-semibold sticky top-0">
@@ -496,13 +597,26 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                               row.duplicate ? 'bg-amber-50/30' : row.validationError ? 'bg-red-50/30' : ''
                             }`}
                           >
-                            <td className="px-3.5 py-2.5 text-gray-400 font-mono">{row.rowNumber}</td>
+                            <td className="px-3.5 py-2.5 text-gray-400 font-mono">{row.rowNumber}
+                              {row.source?.page && <span className="block whitespace-nowrap text-gray-600">p. {row.source.page}</span>}
+                            </td>
                             <td className="px-3.5 py-2.5 text-gray-700 whitespace-nowrap">
                               {row.date ? formatDate(row.date) : '—'}
                             </td>
                             <td className="px-3.5 py-2.5 text-gray-900 font-medium break-words max-w-xs">
-                              {row.description}
-                              {row.normalizedMerchant && <span className="block text-slate-500">{row.normalizedMerchant}</span>}
+                              <RowDetails row={row} />
+                              {!row.failed && <button type="button" className="mt-1 block text-blue-700 underline" disabled={correct.isPending || confirmMutation.isPending}
+                                onClick={() => {
+                                  correct.reset(); setEditing(row.rowNumber);
+                                  requestAnimationFrame(() => document.getElementById('statement-edit')?.scrollIntoView?.({ block:'center' }));
+                                }}>Edit row {row.rowNumber}</button>}
+                              {row.possibleTransferId && <div className="my-2 rounded-lg bg-amber-50 p-2 text-amber-900">
+                                <Link target="_blank" rel="noopener" className="underline" to={'/transactions?evidence=' + row.possibleTransferId}>Check opposite movement</Link>
+                                <label className="mt-1 block"><input type="checkbox" checked={linkRows.includes(row.rowNumber)}
+                                  disabled={!row.included || confirmMutation.isPending}
+                                  onChange={e => setLinkRows(e.target.checked ? [...linkRows,row.rowNumber] : linkRows.filter(n => n !== row.rowNumber))} />
+                                  Link both as my own transfer on import. Both leave ledger income and spending totals.</label>
+                              </div>}
                               {row.validationError && <span className="block whitespace-normal text-red-700">{row.validationError}</span>}
                             </td>
                             <td className="px-3.5 py-2.5">
@@ -532,7 +646,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                   </select>
                                   {row.uncategorized && row.group !== 'Uncategorized' &&
                                     <p className="text-slate-600">{row.group}</p>}
-                                  {row.suggestedCategoryName && (
+                                  {!review && row.categoryEvidence && (
+                                    <p className="text-xs text-slate-600">{row.categoryEvidence}</p>
+                                  )}
+                                  {!review && row.suggestedCategoryName && (
                                     <p className="text-slate-600">{row.savedRule ? 'Saved rule' : 'Suggested'} · {row.suggestedCategoryName}</p>
                                   )}
                                   {row.suggestedCategoryId && !row.savedRule && !row.categoryName && !review && (
@@ -542,6 +659,22 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                                         ...current, [row.rowNumber]: { rowNumber: row.rowNumber, categoryId: row.suggestedCategoryId, saveRule: false },
                                       }))}>
                                       Use suggestion for row {row.rowNumber}
+                                    </button>
+                                  )}
+                                  {row.normalizedMerchant && review?.categoryId && row.included && (
+                                    <button type="button" className="text-left text-blue-700 underline"
+                                      disabled={confirmMutation.isPending}
+                                      onClick={() => setReviews(current => {
+                                        const next = { ...current };
+                                        for (const other of rows) {
+                                          if (other.included && other.direction === row.direction && other.uncategorized
+                                            && !next[other.rowNumber] && other.normalizedMerchant?.toLowerCase() === row.normalizedMerchant?.toLowerCase()) {
+                                            next[other.rowNumber] = { rowNumber: other.rowNumber, categoryId: review.categoryId, saveRule: false };
+                                          }
+                                        }
+                                        return next;
+                                      })}>
+                                      Apply to uncategorized {row.normalizedMerchant} rows of this type in the file
                                     </button>
                                   )}
                                   {row.normalizedMerchant && review?.categoryId && (
@@ -607,6 +740,9 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 </table>
               </div>
 
+              {needsReview && <label className="block rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                <input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> I checked scanned and edited rows against the original and understand that {previewData.errorRows} unresolved entries will be excluded.
+              </label>}
               <p className="rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">
                 <strong>Ready to import {included} of {rows.length} rows into {account.name}.</strong>{' '}
                 Filters only change the report. Confirmation covers the whole file with your duplicate choices.
@@ -617,14 +753,14 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                 <button
                   type="button"
                   onClick={() => { setStep('UPLOAD'); setErrorMessage(null); setPreviewData(null); previewMutation.reset(); }}
-                  disabled={confirmMutation.isPending}
+                  disabled={correct.isPending || confirmMutation.isPending}
                   className="action-button action-secondary"
                 >
                   Back
                 </button>
                 <button
                   type="button"
-                  disabled={confirmMutation.isPending || !included || !!selection.error || balanceCheck?.matches === false}
+                  disabled={confirmMutation.isPending || !!editing || (needsReview && !ack) || rec?.status === 'MISMATCH' || !included || !!selection.error || balanceCheck?.matches === false}
                   onClick={() => confirmMutation.mutate()}
                   className="action-button action-primary"
                 >

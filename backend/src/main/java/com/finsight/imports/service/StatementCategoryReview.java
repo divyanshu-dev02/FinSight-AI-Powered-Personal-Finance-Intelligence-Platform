@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 final class StatementCategoryReview {
@@ -43,20 +44,12 @@ final class StatementCategoryReview {
             return new Suggestion(find(row.categoryName().strip(), row.direction()), false);
         }
 
-        String text = (normalizedMerchant(row.merchant()) + " " + row.description()).toLowerCase(Locale.ROOT);
-        String name;
-        if (row.direction() == TransactionDirection.CREDIT) {
-            name = text.matches(".*\\b(salary|payroll)\\b.*") ? "Salary" : null;
-        } else if (text.matches(".*\\b(groceries|grocery|supermarket)\\b.*")) {
-            name = "Groceries";
-        } else if (text.matches(".*\\b(electricity|broadband|utility bill)\\b.*")) {
-            name = "Utilities";
-        } else if (text.matches(".*\\b(metro|parking|railway)\\b.*")) {
-            name = "Transportation";
-        } else {
-            name = null;
-        }
-        return new Suggestion(name == null ? null : find(name, row.direction()), false);
+        var estimate = NarrationClassifier.estimate(row);
+        String target = switch (Objects.toString(estimate.label(), "")) {
+            case "Café purchases", "Tea & coffee" -> "Dining Out";
+            default -> estimate.label();
+        };
+        return new Suggestion(target == null ? null : find(target, row.direction()), false, estimate);
     }
 
     Category resolve(CsvParserService.ParsedRow row, RowReview review) {
@@ -117,13 +110,15 @@ final class StatementCategoryReview {
     }
 
     private static RuleKey key(CsvParserService.ParsedRow row) {
-        return new RuleKey(normalizedMerchant(row.merchant()).toLowerCase(Locale.ROOT), row.direction());
+        return new RuleKey(normalizedMerchant(NarrationClassifier.payee(row)).toLowerCase(Locale.ROOT), row.direction());
     }
 
     private static CategoryType type(TransactionDirection direction) {
         return direction == TransactionDirection.CREDIT ? CategoryType.INCOME : CategoryType.EXPENSE;
     }
 
-    record Suggestion(Category category, boolean savedRule) {}
+    record Suggestion(Category category, boolean savedRule, NarrationClassifier.Estimate estimate) {
+        Suggestion(Category category, boolean savedRule) { this(category, savedRule, null); }
+    }
     private record RuleKey(String merchant, TransactionDirection direction) {}
 }

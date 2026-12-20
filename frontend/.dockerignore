@@ -3,3 +3,7 @@ dist/
 .git
 .github
 *.log
+
+.env*
+.npmrc
+public/ocr/

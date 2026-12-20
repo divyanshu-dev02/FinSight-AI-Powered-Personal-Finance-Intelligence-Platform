@@ -4,3 +4,5 @@ target/
 .github
 .idea
 *.iml
+
+.env*
