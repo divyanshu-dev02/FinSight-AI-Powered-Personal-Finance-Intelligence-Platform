@@ -52,7 +52,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             @Param("credit") TransactionDirection credit);
 
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
-           "WHERE t.user = :user AND t.direction = :direction " +
+           "WHERE t.user = :user AND t.direction = :direction AND t.currency = t.user.baseCurrency " +
            "AND t.transactionDate BETWEEN :startDate AND :endDate " +
            "AND t.account.active = true " +
            "AND t.isTransfer = false")
@@ -64,7 +64,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     @Query("SELECT t.category.id, t.category.name, t.category.icon, t.category.color, COALESCE(SUM(t.amount), 0) " +
            "FROM Transaction t " +
-           "WHERE t.user = :user AND t.direction = :direction " +
+           "WHERE t.user = :user AND t.direction = :direction AND t.currency = t.user.baseCurrency " +
            "AND t.transactionDate BETWEEN :startDate AND :endDate " +
            "AND t.account.active = true " +
            "AND t.isTransfer = false " +

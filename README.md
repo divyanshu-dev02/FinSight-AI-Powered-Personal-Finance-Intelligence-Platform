@@ -6,12 +6,16 @@ FinSight helps you see where your money goes. Import a bank statement, explore s
 
 ## Try the live demo
 
-1. Select **Auto-fill Demo Credentials**, then **Sign In**. The hosted demo uses a read-only workspace with sample records.
+1. Select **Auto-fill Demo Credentials**, then **Sign In**. Each hosted demo sign-in creates a separate temporary workspace with sample records. You can edit, analyze and confirm imports, and try planning tools. Use synthetic files only.
 2. Open **Dashboard → Spending trend**. Choose **1 month**, **3 months**, **6 months** or **Custom**. For custom dates, select both endpoints and apply them.
 3. Pick a currency and select **View range transactions** to check the total against the underlying expenses.
 4. Open **Copilot**, choose **English** or **हिन्दी**, select the same dates and tap **Spending** or **कुल खर्च**. Compare the amount for the same currency.
 
-If a period has no records, try an earlier month. To import a statement or edit records, use your own account.
+If a period has no records, try an earlier month. To test an import, open **Transactions → Analyze or import statement**, select a matching account, and preview the file. Choose a personal account to keep changes across sign-ins. New users can add a financial account under **Accounts** first.
+
+The hosted demo ends at the time shown in the banner (normally 15 minutes). Sign out and sign back in if you still have an older read-only demo session. Each new sign-in starts fresh. The server removes expired workspaces every five minutes while running, including records created inside them. Personal accounts and the local development fixture have no demo expiry.
+
+**Currency totals.** Monthly income, expenses, savings rate and comparisons use transactions in the account owner’s base currency. Spending trend and Copilot show other currencies separately. Net worth continues to use converted account balances.
 
 [The Render frontend](https://finsight-web-divyanshu.onrender.com/login) and the Vercel site share the same API and database. After inactivity, the first sign-in or data request can take longer while the backend wakes up.
 

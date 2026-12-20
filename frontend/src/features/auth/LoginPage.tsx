@@ -129,7 +129,9 @@ export function LoginPage() {
           </div>
 
           {useDemo ? (
-            <p className="text-sm text-gray-600">Demo sign-in is ready. Select Sign In to open the sample account.</p>
+            <p className="text-sm text-gray-600">Demo sign-in is ready. {demoEmail === 'demo@finsight.local'
+              ? 'Each visit starts fresh. Use sample files only. Sign in with your own account to keep changes.'
+              : 'Select Sign In to open the sample account.'}</p>
           ) : (
             <div>
               <label htmlFor="login-password" className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">Password</label>

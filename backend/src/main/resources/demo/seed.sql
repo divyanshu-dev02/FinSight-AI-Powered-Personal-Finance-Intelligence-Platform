@@ -1,9 +1,12 @@
 CREATE TEMP TABLE demo_seed_context ON COMMIT DROP AS
 SELECT id AS user_id, (now() AT TIME ZONE time_zone)::date AS today,
        date_trunc('month', now() AT TIME ZONE time_zone)::date AS month_start,
-       CASE WHEN email = 'demo@finsight.local' THEN 'finsight-hosted-demo-v1/' ELSE 'finsight-demo-v1/' END AS fixture_prefix
+       CASE WHEN demo_expires_at IS NOT NULL THEN 'session/' || id::text || '/'
+            WHEN email = 'demo@finsight.local' THEN 'finsight-hosted-demo-v1/' ELSE 'finsight-demo-v1/' END AS fixture_prefix
 FROM users
-WHERE CASE WHEN current_setting('finsight.demo_mode', true) = 'hosted'
+WHERE CASE WHEN nullif(current_setting('finsight.demo_workspace', true), '') IS NOT NULL
+      THEN id::text = current_setting('finsight.demo_workspace', true) AND demo_expires_at > now()
+      WHEN current_setting('finsight.demo_mode', true) = 'hosted'
       THEN id = 'd6422a31-8c2d-4cb8-9a56-b0ffccb54bda' AND email = 'demo@finsight.local'
       ELSE id = '11111111-1111-1111-1111-111111111111' AND email = 'divyanshu@finsight.local'
       END;

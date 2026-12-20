@@ -57,6 +57,13 @@ export function AppLayout() {
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="workspace-content">
+          {user?.demoExpiresAt && (
+            <aside className="mx-auto mb-4 max-w-7xl rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+              <strong>Temporary demo</strong> · Ends at{' '}
+              <time dateTime={user.demoExpiresAt}>{new Date(user.demoExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>.
+              {' '}Use sample files only. Changes reset on your next demo sign-in.
+            </aside>
+          )}
           <Suspense fallback={<div className="grid min-h-48 place-items-center" role="status"><LoadingSpinner /><span className="sr-only">Loading page</span></div>}>
             <Outlet />
           </Suspense>

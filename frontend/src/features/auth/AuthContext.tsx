@@ -81,6 +81,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initAuth();
   }, []);
 
+  useEffect(() => {
+    // Another tab may have signed in to a different ledger. Discard the old query cache.
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'accessToken' && event.oldValue !== event.newValue) window.location.reload();
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!user?.demoExpiresAt) return;
+    const currentToken = localStorage.getItem('accessToken');
+    const timer = window.setTimeout(() => {
+      if (localStorage.getItem('accessToken') !== currentToken) return;
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('user');
+      window.location.replace('/login');
+    }, Math.max(0, Date.parse(user.demoExpiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [user?.demoExpiresAt]);
+
   const acceptSession = ({ accessToken, refreshToken, user: authUser }: AuthResponse) => {
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);

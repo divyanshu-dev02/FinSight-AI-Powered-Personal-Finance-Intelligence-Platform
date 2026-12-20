@@ -22,6 +22,7 @@ describe('LoginPage', () => {
     );
 
     expect(screen.getByText('Sign in to your account')).toBeInTheDocument();
+    expect(screen.queryByText(/each visit starts fresh/i)).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('••••••••')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
@@ -48,7 +49,7 @@ describe('LoginPage', () => {
   });
 
   it('autofills the demo email and signs in without sending a password', async () => {
-    const email = 'demo@example.test';
+    const email = 'demo@finsight.local';
     vi.spyOn(api, 'get').mockResolvedValue({ data: { success: true, data: { email } } });
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: {
       accessToken: 'demo-session', refreshToken: 'demo-refresh', user: { email },
@@ -56,6 +57,7 @@ describe('LoginPage', () => {
 
     render(<BrowserRouter><AuthProvider><LoginPage /></AuthProvider></BrowserRouter>);
     fireEvent.click(await screen.findByRole('button', { name: /auto-fill demo credentials/i }));
+    expect(screen.getByText(/each visit starts fresh/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toHaveValue(email);
     expect(screen.queryByPlaceholderText('••••••••')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));

@@ -414,6 +414,12 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
                   </option>
                 ))}
               </select>
+              {accounts?.length === 0 && (
+                <p className="mt-2 text-sm text-slate-700">
+                  <Link to="/accounts" className="dashboard-text-button" onClick={handleReset}>Add a financial account</Link>
+                  {' '}in your statement currency, then return here to upload your file.
+                </p>
+              )}
             </div>
 
             <p className="text-xs leading-5 text-gray-600">
