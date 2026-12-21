@@ -55,6 +55,7 @@ export interface Transaction {
   postedDate?: string;
   source: TransactionSource;
   notes?: string;
+  narration?: {channel?: string; counterparty?: string; type?: string; evidence?: string};
   isTransfer?: boolean;
   transferAccountId?: string;
   transferTransactionId?: string;

@@ -38,10 +38,13 @@ it('submits a reviewed suggestion as a merchant rule and displays the confirmed 
       target: { files: [new File(['test'], 'statement.csv', { type: 'text/csv' })] },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Parse & Preview Statement' }));
+    fireEvent.click(await screen.findByRole('button',{name:'Review'}));
     fireEvent.click(await screen.findByRole('button', { name: 'Use suggestion for row 1' }));
     expect(screen.getByText('Repeated in file')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: /Use for future Local Market/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm import' }));
+    expect(post).not.toHaveBeenCalledWith('/transactions/import/confirm',expect.anything());
+    fireEvent.click(screen.getByRole('button',{name:/Save 1 entr/}));
     expect(await screen.findByText('1 imported · 1 skipped as duplicates · 0 rejected')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/transactions/import/confirm', expect.objectContaining({
       fileToken: 'test-preview',
@@ -89,10 +92,11 @@ it('filters the complete preview before paging, checks balances and prints witho
     expect(await screen.findByRole('alert')).toHaveTextContent('preview is incomplete');
     expect(screen.queryByRole('button', { name: 'Confirm import' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Parse & Preview Statement' }));
+    fireEvent.click(await screen.findByRole('button',{name:'Transactions'}));
     expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
     expect((post.mock.calls[0]?.[1] as FormData).get('includeAllRows')).toBe('true');
     fireEvent.change(screen.getByLabelText('Search payments'), { target: { value: 'chai' } });
-    expect(screen.getByLabelText('Category for row 26')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Category for row 26')).toBeInTheDocument();
     expect(screen.queryByLabelText('Category for row 1')).not.toBeInTheDocument();
     expect(screen.getByText(/Ready to import 26 of 26/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Opening balance'), { target: { value: '500' } });

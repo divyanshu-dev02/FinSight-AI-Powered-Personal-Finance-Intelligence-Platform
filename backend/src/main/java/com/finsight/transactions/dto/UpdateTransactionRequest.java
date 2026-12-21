@@ -25,6 +25,7 @@ public record UpdateTransactionRequest(
 
     LocalDate transactionDate,
     LocalDate postedDate,
+    Boolean rememberCategory,
     String notes
 ) {}
 

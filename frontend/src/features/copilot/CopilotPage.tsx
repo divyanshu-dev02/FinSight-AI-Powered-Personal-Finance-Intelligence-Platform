@@ -45,9 +45,10 @@ export function CopilotPage() {
   const currencies = [...new Set([...data?.current ?? [], ...data?.previous ?? []].map(total => total.currency))];
 
   return (
-    <section className="mx-auto max-w-3xl space-y-5">
+    <section className="copilot-layout">
       <header><h1 className="page-title">Copilot</h1><p className="mt-1 text-sm text-slate-600">Choose a period and tap a question, or type your own. Quick answers use your latest records.</p></header>
       <CopilotChat month={month} comparable={comparable} />
+      <aside className="surface space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="text-sm text-slate-600">Monthly spending review</p>
         <label className="grid gap-1 text-sm font-medium text-slate-700">
@@ -127,6 +128,7 @@ export function CopilotPage() {
         )}
         {data && <p className="text-xs text-slate-600">Transfers excluded. Calculated {new Date(data.calculatedAt).toLocaleString()}.</p>}
       </div>
+     </aside>
     </section>
   );
 }

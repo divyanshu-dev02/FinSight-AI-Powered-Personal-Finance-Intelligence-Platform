@@ -88,6 +88,44 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
               AND t.account.active = true AND t.isTransfer = false
             """;
 
+    interface PartyMonth {
+        String getPeriod();
+        BigDecimal getIncome();
+        BigDecimal getExpenses();
+        long getPayments();
+    }
+
+    @Query(value = """
+            SELECT to_char(t.transaction_date, 'YYYY-MM') AS period,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'CREDIT'), 0) AS income,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'DEBIT'), 0) AS expenses,
+                COUNT(*) AS payments
+            FROM transactions t JOIN financial_accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+            WHERE t.user_id=:owner AND a.is_active AND NOT t.is_transfer AND t.currency=:currency
+              AND lower(btrim(t.merchant))=lower(btrim(:merchant))
+            GROUP BY 1 ORDER BY 1 DESC
+            """, nativeQuery = true)
+    List<PartyMonth> counterparty(UUID owner, String currency, String merchant);
+
+    interface FlowDay {
+        LocalDate getDay();
+        BigDecimal getIncome();
+        BigDecimal getExpenses();
+        long getUnassigned();
+    }
+
+    @Query(value = """
+            SELECT t.transaction_date AS day,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'CREDIT'), 0) AS income,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.direction = 'DEBIT'), 0) AS expenses,
+                COUNT(*) FILTER (WHERE t.category_id IS NULL) AS unassigned
+            FROM transactions t JOIN financial_accounts a ON a.id=t.account_id AND a.user_id=t.user_id
+            WHERE t.user_id=:owner AND a.is_active AND NOT t.is_transfer AND t.currency=:currency
+              AND t.transaction_date BETWEEN :start AND :end
+            GROUP BY t.transaction_date ORDER BY t.transaction_date
+            """, nativeQuery = true)
+    List<FlowDay> cashFlow(UUID owner, String currency, LocalDate start, LocalDate end);
+
     interface SpendingBucket {
         String getBucket();
         UUID getCategoryId();

@@ -30,6 +30,7 @@ public record TransactionResponse(
     boolean isTransfer,
     UUID transferAccountId,
     UUID transferTransactionId,
+    com.finsight.imports.service.Narration narration,
     Instant createdAt
 ) {
     public static TransactionResponse fromEntity(Transaction t) {
@@ -54,6 +55,7 @@ public record TransactionResponse(
             t.isTransfer(),
             t.getTransferAccountId(),
             t.getTransferTransactionId(),
+            com.finsight.imports.service.Narration.parse(t.getDescription(), t.getMerchant()),
             t.getCreatedAt()
         );
     }

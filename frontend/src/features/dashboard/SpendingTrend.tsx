@@ -206,7 +206,7 @@ export function SpendingTrend({ month, currency, userId }: { month: string; curr
 
       {trend.isPending && <p role="status" className="panel-empty">Loading spending trend…</p>}
       {trend.isError && <p role="alert" className="panel-empty">Couldn’t load the spending trend. <button type="button" className="dashboard-text-button" onClick={() => void trend.refetch()}>Retry</button></p>}
-      {trend.isSuccess && <div aria-busy={trend.isPlaceholderData}>
+      {trend.isSuccess && <div aria-busy={trend.isPlaceholderData} inert={trend.isPlaceholderData || undefined}>
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
           <div aria-live="polite">
             <p className="text-xs font-semibold text-slate-600">Total spent · {activeCurrency}</p>
@@ -243,10 +243,10 @@ export function SpendingTrend({ month, currency, userId }: { month: string; curr
                 const pointLabel = chart === 'cumulative' ? `${amountLabel} spent, ${formatter.format(entry.cumulative)} running total` : amountLabel;
                 return (
                   <button key={entry.key} type="button" aria-pressed={selected}
-                    aria-label={`${entry.title}, ${pointLabel}`}
                     title={`${entry.title} · ${pointLabel}`}
                     className="group flex min-w-0 flex-col items-center rounded-md text-xs font-medium text-slate-600 focus-visible:z-10"
                     onClick={() => setSelectedBucket(entry.key)}>
+                    <span className="sr-only">{entry.title}, {pointLabel}</span>
                     <span className="relative block h-32 w-full sm:h-40" aria-hidden="true">
                       {chart === 'cumulative' && entry.cumulative > 0 && (
                         <span className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 bg-white motion-safe:transition-[bottom] motion-safe:duration-300 ${selected ? 'h-3 w-3 border-blue-800' : dense ? 'h-1.5 w-1.5 border-blue-600' : 'h-2 w-2 border-blue-600'}`}

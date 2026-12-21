@@ -104,6 +104,32 @@ public class DashboardController {
 
     public record SpendingTotal(String bucket, String currency, BigDecimal amount) {}
 
+    public record MerchantMonth(String period, String income, String expenses, long payments) {}
+
+    @GetMapping("/counterparty")
+    public ApiResponse<List<MerchantMonth>> counterparty(@RequestParam UUID transactionId, Authentication authentication) {
+        var owner = userService.findEntityByEmail(authentication.getName());
+        var tx = transactionService.getTransactionById(transactionId, owner);
+        if (tx.merchant() == null || tx.merchant().isBlank()) return ApiResponse.success(List.of());
+        return ApiResponse.success(transactions.counterparty(owner.getId(), tx.currency(), tx.merchant()).stream()
+                .map(m -> new MerchantMonth(m.getPeriod(), m.getIncome().toPlainString(),
+                        m.getExpenses().toPlainString(), m.getPayments())).toList());
+    }
+
+    public record FlowPoint(LocalDate date, String income, String expenses, long unassigned) {}
+
+    @GetMapping("/cash-flow")
+    public ApiResponse<List<FlowPoint>> cashFlow(@RequestParam LocalDate start, @RequestParam LocalDate end,
+            @RequestParam String currency, Authentication authentication) {
+        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) > 365 || !currency.matches("[A-Z]{3}")) {
+            throw new com.finsight.common.exception.BusinessException("INVALID_RANGE", "Choose a currency and up to 366 days.");
+        }
+        var owner = userService.findEntityByEmail(authentication.getName());
+        return ApiResponse.success(transactions.cashFlow(owner.getId(), currency, start, end).stream()
+                .map(day -> new FlowPoint(day.getDay(), day.getIncome().toPlainString(),
+                        day.getExpenses().toPlainString(), day.getUnassigned())).toList());
+    }
+
     @GetMapping("/recent-transactions")
     @Operation(summary = "Get latest transactions for dashboard preview")
     public ResponseEntity<ApiResponse<List<TransactionResponse>>> getRecentTransactions(

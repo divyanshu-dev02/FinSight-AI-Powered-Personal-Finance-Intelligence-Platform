@@ -40,9 +40,17 @@ The hosted demo ends at the time shown in the banner (normally 15 minutes). Sign
 - **Date ranges** include both endpoints. The dashboard groups up to 31 days by day and longer ranges by calendar month, up to 366 days. The first and last months can be partial.
 - **Currency conversion** for consolidated dashboard figures uses a [fixed rate table](backend/src/main/java/com/finsight/analytics/service/CurrencyConversionService.java). Treat cross-currency figures as estimates.
 
+### Explore cash flow and payment history
+
+On **Dashboard → Cash flow**, choose monthly or weekly totals. Select the date line to set an inclusive range. Select a bar, then open **Income** or **Expenses** to see matching records. Use **Breakdown → Accounts** for native balances grouped by currency. Net worth uses the existing fixed conversion rates.
+
+In **Transactions**, select a payment name to see its original description. A saved merchant name links to payment history for active accounts in the same currency. For eligible records, you can correct the name or category and choose whether to remember a category for future matching imports.
+
+See the [local interface review and test results](docs/frontend-upgrade.md) for the tested build, platform coverage and remaining limitations.
+
 ### Import a statement
 
-Open **Transactions → Analyze or import statement**, select an account in the statement currency and choose **Parse & Preview Statement**. Try the [six-month INR sample](sample_spending.csv) without saving anything. Close the preview when you are finished.
+Open **Statement analyzer** from the sidebar, **Analyze** on your phone, or **Transactions → Analyze or import statement**. Select an account in the statement currency and choose **Parse & Preview Statement**. Try the [six-month INR sample](sample_spending.csv) without saving anything. Use **Overview**, **Spending**, **People & merchants**, **Transactions** and **Review** to explore the file. Close the preview to leave without saving. **Review & import** opens the review list. Check the count before confirming because filters can hide included rows.
 
 1. **Statement** includes all valid rows from the file, including possible matches. Invalid rows are excluded. Compare the counts and totals with your original. The optional balance check uses opening balance + credits − debits across the whole file, even when you filter. A match cannot detect errors that cancel out.
 2. Tap a month, category or payee to see its payments. Search descriptions or combine direction, date and amount limits. Both endpoints are inclusive. Filters run before pagination. The monthly average includes only months with records in the selection, including months with credits alone.

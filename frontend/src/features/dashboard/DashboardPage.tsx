@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays,
-  ChevronLeft, ChevronRight, CircleDollarSign, ReceiptText, Target, Wallet,
+  ChevronLeft, ChevronRight, ScanLine, ReceiptText, Target, Wallet,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
@@ -11,6 +11,8 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { PlanningSnapshot } from '@/features/planning/PlanningSnapshot';
 import { api, ApiResponse } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { CashFlow } from './CashFlow';
+import { Allocation } from './Allocation';
 import { FinancialSummary, Transaction } from '@/types/finance';
 import { SpendingBrief } from './SpendingBrief';
 import { SpendingTrend } from './SpendingTrend';
@@ -55,7 +57,7 @@ export function DashboardPage() {
   });
 
   const currency = summary.data?.currency ?? user?.baseCurrency ?? 'INR';
-  const name = user?.displayName?.trim().split(/\s+/)[0];
+
   const changes = {
     totalNetWorth: null,
     totalIncome: summary.data?.incomeChangePercentage,
@@ -65,33 +67,19 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard">
-      <section className="dashboard-hero" aria-labelledby="dashboard-title">
-        <div className="hero-content">
-          <h1 id="dashboard-title">{name ? `Welcome back, ${name}` : 'Your financial overview'}</h1>
-          <p>Review your cash flow, track spending, and see what’s coming up.</p>
-          <div className="hero-actions">
-            <Link to="/transactions" className="hero-primary"><ReceiptText size={17} aria-hidden="true" /> View transactions</Link>
-            <Link to="/accounts" className="hero-secondary">View accounts <ArrowRight size={16} aria-hidden="true" /></Link>
-          </div>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-orbit hero-orbit-outer" /><div className="hero-orbit hero-orbit-inner" />
-          <div className="hero-tiles"><span><Wallet /></span><span><CircleDollarSign /></span><span><ArrowUpRight /></span></div>
-        </div>
-      </section>
-
       <section className="overview" aria-labelledby="overview-title">
         <div className="dashboard-section-heading">
-          <div><h2 id="overview-title">Financial overview</h2><p>Monthly activity includes {currency} transactions only. See Spending trend for other currencies.</p></div>
+          <div><h1 id="overview-title">Financial overview</h1><p>Monthly activity in {currency} · Net worth as of today</p></div>
           <div className="month-tools">
             {month !== currentMonth && <button type="button" className="dashboard-text-button" onClick={() => setMonth(currentMonth)}>This month</button>}
             <div className="month-picker">
-              <button type="button" aria-label="Previous month" onClick={() => setMonth(monthKey(monthDate(month, -1)))}><ChevronLeft size={18} /></button>
+              <button type="button" aria-label="Previous month" disabled={month<='1001-01'} onClick={() => setMonth(monthKey(monthDate(month, -1)))}><ChevronLeft size={18} /></button>
               <label className="month-input"><CalendarDays size={16} aria-hidden="true" /><span>{monthLabel(month)}</span>
-                <input type="month" aria-label="Reporting month" value={month} onChange={event => event.target.value && setMonth(event.target.value)} />
+                <input type="month" aria-label="Reporting month" value={month} min="1001-01" max="9998-12" onChange={event => {const value=event.target.value;if(/^\d{4}-(0[1-9]|1[0-2])$/.test(value)&&value>='1001-01'&&value<='9998-12')setMonth(value)}} />
               </label>
-              <button type="button" aria-label="Next month" onClick={() => setMonth(monthKey(monthDate(month, 1)))}><ChevronRight size={18} /></button>
+              <button type="button" aria-label="Next month" disabled={month>='9998-12'} onClick={() => setMonth(monthKey(monthDate(month, 1)))}><ChevronRight size={18} /></button>
             </div>
+            <Link className="action-button action-primary" to="/analyzer"><ScanLine size={17}/> Analyze statement</Link>
           </div>
         </div>
         {summary.isError && <p role="alert" className="dashboard-error">Couldn’t load your overview. <button type="button" onClick={() => void summary.refetch()}>Retry</button></p>}
@@ -116,7 +104,7 @@ export function DashboardPage() {
                   </>}
                 </dd>
                 {key === 'totalNetWorth' && summary.data && (
-                  <dd className="metric-detail">Assets {formatCurrency(summary.data.totalAssets, currency)} · Loans {formatCurrency(summary.data.totalLiabilities, currency)}</dd>
+                  <dd className="sr-only">Assets {formatCurrency(summary.data.totalAssets, currency)} · Liabilities {formatCurrency(summary.data.totalLiabilities, currency)}</dd>
                 )}
               </div>
             );
@@ -124,7 +112,11 @@ export function DashboardPage() {
         </dl>
       </section>
 
-      <SpendingTrend month={month} currency={currency} userId={user?.id} />
+      <div className="overview-charts">
+        <CashFlow key={month} month={month} currency={currency} userId={user?.id} />
+        <Allocation month={month} summary={summary.data} pending={summary.isPending}/>
+      </div>
+      <div className="overview-pair">
 
       <section className="dashboard-panel" aria-labelledby="transactions-title">
         <header className="panel-heading">
@@ -140,7 +132,7 @@ export function DashboardPage() {
                 return (
                   <li key={transaction.id}>
                     <span className={`metric-icon ${transaction.direction === 'CREDIT' && !transaction.isTransfer ? 'metric-green' : 'metric-blue'}`}><Icon size={17} aria-hidden="true" /></span>
-                    <div><strong>{transaction.description}</strong><small>{formatDate(transaction.transactionDate)} · {transaction.accountName}{transaction.isTransfer && ' · Transfer'}</small></div>
+                    <div><strong><Link to={'/transactions?evidence='+transaction.id}>{transaction.narration?.counterparty || transaction.merchant || transaction.description}</Link></strong><small>{formatDate(transaction.transactionDate)} · {transaction.accountName}{transaction.isTransfer && ' · Transfer'}</small></div>
                     <TransactionAmount amount={transaction.amount} currency={transaction.currency} direction={transaction.direction} isTransfer={transaction.isTransfer} />
                   </li>
                 );
@@ -149,7 +141,10 @@ export function DashboardPage() {
           ) : <p className="panel-empty">No transactions yet. <Link className="dashboard-text-button" to="/transactions">Add your first transaction</Link></p>}
       </section>
 
-      {user && <><PlanningSnapshot month={month} userId={user.id} /><SpendingBrief month={month} userId={user.id} /></>}
+      {user && <PlanningSnapshot month={month} userId={user.id} />}
+      </div>
+      <SpendingTrend month={month} currency={currency} userId={user?.id} />
+      {user && <SpendingBrief month={month} userId={user.id} />}
     </div>
   );
 }
