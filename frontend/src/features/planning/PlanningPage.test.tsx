@@ -82,3 +82,25 @@ it('shows only outstanding occurrences in the dashboard preview', async () => {
     read.mockRestore();
   }
 });
+
+it('distinguishes an almost funded goal from a completed one in the progress rings', async () => {
+  const goals = [0, 99.99, 100, 102].map((savedAmount, index) => ({
+    id: String(index), name: 'Goal ' + index, currency: 'USD', savedAmount, targetAmount: 100,
+  }));
+  const read = vi.spyOn(api, 'get').mockImplementation(async url => ({
+    data: { data: url === '/planning' ? { ...overview, goals } : [] },
+  }));
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter><PlanningPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const region = await screen.findByRole('region', { name: 'Savings goals' });
+    const rings = within(region).getAllByRole('progressbar');
+    expect(rings.map(ring => ring.getAttribute('aria-valuenow'))).toEqual(['0', '99', '100', '100']);
+    expect(within(region).getByRole('button', { name: 'Edit Goal 1 goal' })).toBeEnabled();
+  } finally {
+    read.mockRestore();
+  }
+});

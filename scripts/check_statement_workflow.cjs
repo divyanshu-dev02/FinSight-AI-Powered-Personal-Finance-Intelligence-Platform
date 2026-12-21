@@ -8,6 +8,7 @@ const labels = path.resolve(process.argv[3])
 const { execFileSync } = require('node:child_process')
 
 
+const origin = process.env.PREVIEW_BUILD ? 'http://127.0.0.1:15173' : 'http://localhost:5173'
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -26,21 +27,21 @@ async function run() {
         confirms++
         return route.abort()
       }
-      if (url.origin !== 'http://localhost:5173') return route.abort()
+      if (url.origin !== origin && url.origin !== 'http://127.0.0.1:18088') return route.abort()
       return route.continue()
     })
     const button = name => page.getByRole('button', { name }).first()
-    await page.goto('http://localhost:5173/login')
+    await page.goto(origin + '/login')
     await button(/Auto-fill Demo/).click()
     const summary = page.waitForResponse(r => r.url().includes('/dashboard/summary') && r.ok())
     const accounts = page.waitForResponse(r => r.url().endsWith('/accounts') && r.ok())
     await button('Sign In').click()
     await page.waitForURL(/dashboard/)
     await summary
-    await page.goto('http://localhost:5173/transactions')
+    await page.goto(origin + '/analyzer')
     await accounts
     for (const key of (process.env.CASES||'Sample Bank Statement,00018,00001,00004,00010,00023').split(',')) {
-      await button(/Analyze or import/).click()
+      if (!(await page.locator('.analyzer').count())) await page.goto(origin + '/analyzer')
       const select = page.getByLabel('Target Financial Account')
       await select.locator('option').nth(1).waitFor({ state: 'attached' })
       const index = await select.locator('option').evaluateAll(opts => opts.findIndex(opt => opt.textContent.includes('₹')))
@@ -48,7 +49,8 @@ async function run() {
       await select.selectOption({ index })
       assert.match(key, /^(?:Sample Bank Statement|000(?:01|04|10|18|23))$/)
       await page.locator('input[type=file]').setInputFiles(path.join(root, key + '.pdf'))
-      const dialog = page.getByRole('dialog')
+      const dialog = page.locator('.analyzer-body')
+      const tab = name => dialog.getByRole('group',{name:'Statement sections'}).getByRole('button',{name,exact:true}).click()
       const pending = Promise.race([
         page.waitForResponse(async r => {
           if (r.url().endsWith('/import/preview')) return true
@@ -86,6 +88,7 @@ async function run() {
             await page.waitForTimeout(160)
             const size=await dialog.evaluate(e=>e.scrollWidth-e.clientWidth)
             assert.ok(size<=1,'dialog overflow '+size)
+            await tab('Overview')
             const amounts=await report.locator('dd').allTextContents()
             assert.equal(amounts[0],curr(data.reconciliation.debits))
             assert.equal(amounts[1],curr(data.reconciliation.credits))
@@ -97,18 +100,17 @@ async function run() {
             await cash.click()
             assert.equal(await report.locator('dd').first().textContent(),curr(total('DEBIT')))
             await button('Reset filters').click()
-            await details('People & businesses')
+            await tab('People & merchants')
             const people=dialog.locator('details').filter({hasText:'People & businesses'}).first()
             await people.locator('button').first().click()
             await people.getByText(/Average sent|Recent entries/).first().waitFor()
-            await details('People & businesses')
-            await details('Running balance')
-            await report.locator('svg circle').first().waitFor()
-            await details('Running balance')
+            await tab('Overview')
+            await report.locator('.balance-plot svg').first().waitFor()
             await details('Ask about this selection')
             await dialog.getByLabel('Statement question').fill('How much did I spend through UPI?')
             await dialog.getByText(/UPI debits|No matching entries/).first().waitFor()
             await details('Ask about this selection')
+            await tab('Review')
             const status=dialog.getByLabel('Payment status')
             await status.selectOption(data.reconciliation.failed?'failed':'errors')
             assert.equal(await dialog.locator('.statement-rows tbody tr').count(),Math.min(25,data.reconciliation.failed||data.errorRows))
@@ -134,9 +136,9 @@ async function run() {
           await dialog.locator('.statement-rows').getByText('Reviewed example',{exact:true}).first().waitFor()
           assert.ok(await button('Confirm import').isDisabled())
           console.log(key,'print, category and correction passed')
-        }catch(e){console.log(key,'check failed',e.name);process.exitCode=1}
+        }catch(e){console.log(key,'check failed',e.name,e.stack.split('\n').find(s=>s.includes('check_statement_workflow')),e.message.split('\n')[0].slice(0,70));process.exitCode=1}
       }
-      await button('Close statement import').click()
+      await page.goto(origin + '/analyzer')
     }
     assert.equal(confirms, 0)
   } finally {

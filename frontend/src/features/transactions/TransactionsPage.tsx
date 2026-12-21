@@ -1,6 +1,8 @@
 import { archivedInclusiveAccountsQuery } from '@/features/accounts/accountQueries';
 import { ArrowLeftRight, ChevronDown, Download, Plus, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { PaymentPanel } from './PaymentPanel';
+import { Panel,Skeleton } from '@/components/Elements';
+import { useRef, useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -11,7 +13,7 @@ import { Transaction, FinancialAccount, Category } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { TransactionAmount } from '@/components/TransactionAmount';
-import { StatementImportModal } from './StatementImportModal';
+import { useNavigate } from 'react-router-dom';
 import { TransactionFilters } from './TransactionFilters';
 import { transactionFilterKeys, type TransactionFilterValues } from './transactionFilterValues';
 
@@ -78,8 +80,12 @@ export function TransactionsPage() {
   const addMenu = useRef<HTMLDetailsElement>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const navigate = useNavigate();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [detail,setDetail]=useState<Transaction>();
+  const [remove,setRemove]=useState<Transaction>();
+  const [saved,setSaved]=useState(false);
+  useEffect(()=>{if(!saved)return;const timer=window.setTimeout(()=>setSaved(false),3000);return ()=>window.clearTimeout(timer)},[saved]);
   const [page, setPage] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -104,8 +110,8 @@ export function TransactionsPage() {
   // 2. Fetch accounts for dropdowns
   const { data: accounts } = useQuery({
     queryKey: ['accounts'],
-    queryFn: async () => {
-      const res = await api.get<ApiResponse<FinancialAccount[]>>('/accounts');
+    queryFn: async ({signal}) => {
+      const res = await api.get<ApiResponse<FinancialAccount[]>>('/accounts',{signal});
       return res.data.data;
     },
   });
@@ -118,8 +124,8 @@ export function TransactionsPage() {
   // 3. Fetch categories for dropdowns
   const { data: categories } = useQuery({
     queryKey: ['categories'],
-    queryFn: async () => {
-      const res = await api.get<ApiResponse<Category[]>>('/categories');
+    queryFn: async ({signal}) => {
+      const res = await api.get<ApiResponse<Category[]>>('/categories',{signal});
       return res.data.data;
     },
   });
@@ -139,6 +145,7 @@ export function TransactionsPage() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
+      for(const key of ['planning','spending-brief','copilot-spending'])void queryClient.invalidateQueries({queryKey:[key]});
       setIsModalOpen(false);
       reset();
     },
@@ -158,6 +165,7 @@ export function TransactionsPage() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
+      for(const key of ['planning','spending-brief','copilot-spending'])void queryClient.invalidateQueries({queryKey:[key]});
       setIsTransferModalOpen(false);
       resetTransfer();
     },
@@ -176,6 +184,7 @@ export function TransactionsPage() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       queryClient.invalidateQueries({ queryKey: ['recent-transactions'] });
+      for(const key of ['planning','spending-brief','copilot-spending'])void queryClient.invalidateQueries({queryKey:[key]});
     },
   });
 
@@ -240,6 +249,7 @@ export function TransactionsPage() {
     setPage(0);
     setParams(current => {
       const next = new URLSearchParams(current);
+      next.delete("find");
       for (const key of transactionFilterKeys) {
         const value = values?.[key];
         if (value) next.set(key, value);
@@ -258,7 +268,8 @@ export function TransactionsPage() {
         {evidence.isError && <p role="alert">This transaction is unavailable.</p>}
         {transaction && (
           <>
-            <p>{transaction.merchant || transaction.description || transaction.accountName}</p>
+            <p>{transaction.narration?.counterparty || transaction.merchant || transaction.description || transaction.accountName}</p>
+            <p className="muted">{transaction.narration?.channel} · {transaction.description}</p>
             <p>{formatDate(transaction.transactionDate)} · {formatCurrency(transaction.amount, transaction.currency)}</p>
             <p>{transaction.accountName}{transaction.categoryName && ` · ${transaction.categoryName}`}</p>
           </>
@@ -270,12 +281,19 @@ export function TransactionsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Quick Action Buttons */}
+      {detail&&<PaymentPanel key={detail.id} tx={detail} categories={categories??[]} close={()=>{setPage(0);setDetail(undefined)}} done={()=>{setDetail(undefined);setSaved(true)}}/>}
+      {saved&&<div role="status" className="fs-toast">Payment updated</div>}
+      {remove&&<Panel title="Delete transaction?" close={()=>setRemove(undefined)} compact>
+        <p className="my-4 text-sm">{remove.merchant||remove.description} · {formatCurrency(remove.amount,remove.currency)} · {formatDate(remove.transactionDate)}</p>
+        <div className="split"><button className="action-button action-secondary" onClick={()=>setRemove(undefined)}>Cancel</button>
+        <button className="action-button text-rose-700" disabled={deleteMutation.isPending} onClick={()=>deleteMutation.mutate(remove.id,{onSuccess:()=>setRemove(undefined)})}>Delete transaction</button></div>
+        {deleteMutation.isError&&<p role="alert">Could not delete this record. Refresh and try again.</p>}
+      </Panel>}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between border-b border-gray-200 pb-5 gap-4">
         <div>
           <h1 className="page-title">Transactions</h1>
           <p className="mt-1 text-sm text-gray-500">
-            View, search, filter, and track all your financial inflows, outflows, transfers, and statement imports.
+            Select a payment to review its details or correct a category.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -310,7 +328,7 @@ export function TransactionsPage() {
 
           {/* Import Statement */}
           <button
-            onClick={() => setIsImportModalOpen(true)}
+            onClick={() => navigate('/analyzer')}
             className="action-button action-secondary"
           >
             <Upload size={16} aria-hidden="true" />
@@ -355,12 +373,10 @@ export function TransactionsPage() {
           Couldn’t load transactions. <button type="button" className="font-semibold underline" onClick={() => void refetch()}>Retry</button>
         </p>
       ) : isLoading ? (
-        <div className="flex justify-center p-12">
-          <LoadingSpinner size="lg" />
-        </div>
+        <Skeleton label="Loading transactions"/>
       ) : transactions.length > 0 ? (
         <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-xs">
-          <table className="min-w-full divide-y divide-gray-200 text-sm">
+          <table className="ledger min-w-full divide-y divide-gray-200 text-sm">
             <thead className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
               <tr>
                 <th className="px-6 py-3.5">Date</th>
@@ -378,10 +394,10 @@ export function TransactionsPage() {
                     {formatDate(tx.transactionDate)}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="font-semibold text-gray-900">{tx.merchant || tx.description}</div>
-                    {tx.merchant && <details className="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600">
-                      <summary className="cursor-pointer">Original description</summary>{tx.description}
-                    </details>}
+                    <button type="button" className="payment-name" onClick={()=>setDetail(tx)}>
+                      <b>{tx.narration?.counterparty||tx.merchant||tx.description}</b>
+                      <span>{tx.narration?.channel || tx.source} · {tx.isTransfer?'Transfer':tx.direction==='CREDIT'?'Received':'Sent'}</span>
+                    </button>
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-gray-500">
                     {tx.isTransfer ? (
@@ -415,12 +431,7 @@ export function TransactionsPage() {
                     <TransactionAmount amount={tx.amount} currency={tx.currency} direction={tx.direction} isTransfer={tx.isTransfer} />
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-right">
-                    <button
-                      onClick={() => {
-                        if (confirm('Delete this transaction?')) {
-                          deleteMutation.mutate(tx.id);
-                        }
-                      }}
+                    <button type="button" aria-label={'Delete '+tx.description} onClick={()=>{deleteMutation.reset();setRemove(tx)}}
                       className="text-xs font-medium text-red-600 hover:text-red-800 transition-colors"
                     >
                       Delete
@@ -468,7 +479,7 @@ export function TransactionsPage() {
           </p>
           <div className="mt-6 flex justify-center gap-3">
             <button
-              onClick={() => setIsImportModalOpen(true)}
+              onClick={() => navigate('/analyzer')}
               className="action-button action-secondary"
             >
               Analyze or import statement
@@ -485,18 +496,7 @@ export function TransactionsPage() {
 
       {/* Manual Expense/Income Transaction Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-bold text-gray-900">Record Transaction</h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                ✕
-              </button>
-            </div>
-
+        <Panel title="Record transaction" close={()=>setIsModalOpen(false)}>
             {errorMessage && (
               <div className="mt-3 rounded-lg bg-red-50 p-3 border border-red-200 text-xs text-red-700">
                 {errorMessage}
@@ -529,8 +529,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Financial Account</label>
-                <select
+                <label htmlFor="field-accountId" className="block text-xs font-semibold text-gray-700">Financial Account</label>
+                <select id="field-accountId"
                   {...register('accountId')}
                   className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
@@ -548,8 +548,8 @@ export function TransactionsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Amount</label>
-                  <input
+                  <label htmlFor="field-amount" className="block text-xs font-semibold text-gray-700">Amount</label>
+                  <input id="field-amount"
                     type="number"
                     step="0.01"
                     placeholder="0.00"
@@ -562,8 +562,8 @@ export function TransactionsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Date</label>
-                  <input
+                  <label htmlFor="field-transactionDate" className="block text-xs font-semibold text-gray-700">Date</label>
+                  <input id="field-transactionDate"
                     type="date"
                     {...register('transactionDate')}
                     className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
@@ -575,8 +575,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Category (Optional)</label>
-                <select
+                <label htmlFor="field-categoryId" className="block text-xs font-semibold text-gray-700">Category (Optional)</label>
+                <select id="field-categoryId"
                   {...register('categoryId')}
                   className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
@@ -590,8 +590,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Description</label>
-                <input
+                <label htmlFor="field-description" className="block text-xs font-semibold text-gray-700">Description</label>
+                <input id="field-description"
                   type="text"
                   placeholder="e.g. Monthly Grocery Restock"
                   {...register('description')}
@@ -603,8 +603,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Merchant / Payee (Optional)</label>
-                <input
+                <label htmlFor="field-merchant" className="block text-xs font-semibold text-gray-700">Merchant / Payee (Optional)</label>
+                <input id="field-merchant"
                   type="text"
                   placeholder="e.g. Supermarket, Netflix, Employer"
                   {...register('merchant')}
@@ -630,26 +630,11 @@ export function TransactionsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </Panel>
       )}
 
       {isTransferModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">⇄</span>
-                <h3 className="text-lg font-bold text-gray-900">Record a transfer</h3>
-              </div>
-              <button
-                onClick={() => setIsTransferModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                ✕
-              </button>
-            </div>
-
+        <Panel title="Record a transfer" close={()=>setIsTransferModalOpen(false)}>
             <p className="text-xs text-gray-500 mt-2">
               Log a transfer you already made between your own accounts. FinSight excludes it from income and spending totals.
             </p>
@@ -662,8 +647,8 @@ export function TransactionsPage() {
 
             <form onSubmit={handleSubmitTransfer(onTransferSubmit)} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700">From Account (Source)</label>
-                <select
+                <label htmlFor="field-sourceAccountId" className="block text-xs font-semibold text-gray-700">From Account (Source)</label>
+                <select id="field-sourceAccountId"
                   {...registerTransfer('sourceAccountId')}
                   className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
@@ -680,8 +665,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">To Account (Destination)</label>
-                <select
+                <label htmlFor="field-destinationAccountId" className="block text-xs font-semibold text-gray-700">To Account (Destination)</label>
+                <select id="field-destinationAccountId"
                   {...registerTransfer('destinationAccountId')}
                   className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
@@ -699,8 +684,8 @@ export function TransactionsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Amount</label>
-                  <input
+                  <label htmlFor="field-amount" className="block text-xs font-semibold text-gray-700">Amount</label>
+                  <input id="field-amount"
                     type="number"
                     step="0.01"
                     placeholder="0.00"
@@ -713,8 +698,8 @@ export function TransactionsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Date</label>
-                  <input
+                  <label htmlFor="field-transactionDate" className="block text-xs font-semibold text-gray-700">Date</label>
+                  <input id="field-transactionDate"
                     type="date"
                     {...registerTransfer('transactionDate')}
                     className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
@@ -726,8 +711,8 @@ export function TransactionsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Transfer Description (Optional)</label>
-                <input
+                <label htmlFor="field-description" className="block text-xs font-semibold text-gray-700">Transfer Description (Optional)</label>
+                <input id="field-description"
                   type="text"
                   placeholder="e.g. Monthly Savings, Credit Card Bill Payment"
                   {...registerTransfer('description')}
@@ -753,15 +738,11 @@ export function TransactionsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </Panel>
       )}
 
-      {/* Universal Statement Import Modal */}
-      <StatementImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-      />
+
+
     </div>
   );
 }

@@ -29,12 +29,15 @@ export function TransactionFilters({ values, accounts, categories, spendingView,
       setError('End date must be on or after start date.');
       return;
     }
+    if (next.minimum && next.maximum && Number(next.minimum)>Number(next.maximum)) {
+      setError('Minimum amount must be at most the maximum.');return;
+    }
     setError('');
     onApply(next);
   }
 
   return (
-    <details open={applied > 0 || undefined} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 sm:px-5">
+    <details open={applied > 0 || new URLSearchParams(window.location.search).has('find') || undefined} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 sm:px-5">
       <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
         <SlidersHorizontal size={17} aria-hidden="true" /> Filters
         {applied > 0 && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">{applied} active</span>}
@@ -66,13 +69,31 @@ export function TransactionFilters({ values, accounts, categories, spendingView,
               {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
             </select>
           </label>
+          {(['minimum','maximum'] as const).map(key=><label key={key} className={label}>
+            {key==='minimum'?'Minimum':'Maximum'} amount<input type="number" className={field} name={key} step="0.0001" min="0" defaultValue={values[key]}/>
+          </label>)}
+          <label className={label}>Payment channel in narration
+            <select name="channel" className={field} defaultValue={values.channel}><option value="">All channels</option>
+             {['UPI','IMPS','NEFT','RTGS','POS','CARD','CHEQUE','ATM','NACH','ECS'].map(c=><option key={c}>{c}</option>)}</select>
+          </label>
+          <label className={label}>Review
+            <select name="unassigned" className={field} defaultValue={values.unassigned}><option value="">All categories</option><option value="true">Uncategorized only</option></select>
+          </label>
+          <label className={label}>Reversals
+            <select name="reversal" className={field} defaultValue={values.reversal}><option value="">All payments</option><option value="true">Refund or reversal in description</option></select>
+          </label>
           {!spendingView && <>
+            <label className={label}>Currency
+              <select name="unit" className={field} defaultValue={values.unit}><option value="">All currencies</option>
+              {[...new Set([values.unit,...accounts.map(a=>a.currency)])].filter(Boolean).map(c=><option key={c}>{c}</option>)}</select>
+            </label>
             <label className={label}>Transaction type
               <select name="type" className={field} defaultValue={values.type}>
                 <option value="">All types</option>
                 <option value="EXPENSE">Expenses</option>
                 <option value="INCOME">Income</option>
                 <option value="TRANSFER">Transfers</option>
+                <option value="ACTIVITY">Income and expenses</option>
               </select>
             </label>
             <label className={label}>From date

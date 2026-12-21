@@ -139,6 +139,42 @@ class FinSightApplicationTests {
     }
 
     @Test
+    void cashFlowAndDrillDownRespectCurrencyDirectionAndOwnership() throws Exception {
+        var owner = register("flow-owner@example.test");
+        var other = register("flow-other@example.test");
+        var account = account(owner, "INR");
+        var payment = datedExpense(owner, account, "INR", "UPI/DR/012345678901/Rahul", 40, "2025-04-02");
+        datedExpense(other, account(other, "INR"), "INR", "UPI", 900, "2025-04-02");
+        datedExpense(owner, account(owner, "USD"), "USD", "UPI", 700, "2025-04-02");
+        create("/api/v1/transactions", owner, Map.of("accountId", account, "direction", "CREDIT",
+                "currency", "INR", "amount", 50.25, "description", "Refund", "transactionDate", "2025-04-02"), "id");
+        mvc.perform(get("/api/v1/dashboard/cash-flow?start=2025-04-02&end=2025-04-02&currency=INR")
+                .header("Authorization", "Bearer " + owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].expenses").value("40.0000"))
+                .andExpect(jsonPath("$.data[0].income").value("50.2500"));
+        mvc.perform(get("/api/v1/dashboard/counterparty?transactionId="+payment).header("Authorization", "Bearer " + owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].payments").value(1))
+                .andExpect(jsonPath("$.data[0].expenses").value("40.0000"));
+        mvc.perform(get("/api/v1/dashboard/counterparty?transactionId="+payment).header("Authorization", "Bearer " + other))
+                .andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/v1/transactions?unit=INR&channel=UPI&minimum=40&maximum=40&type=EXPENSE")
+                .header("Authorization", "Bearer " + owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.content[0].narration.channel").value("UPI"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/transactions/"+payment)
+                .header("Authorization","Bearer "+owner).contentType("application/json")
+                .content(json.writeValueAsBytes(Map.of("merchant","Corner Cafe","rememberCategory",true,
+                        "categoryId","00000000-0000-0000-0000-000000000011")))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/transactions/import/rules").header("Authorization","Bearer "+owner))
+                .andExpect(jsonPath("$.data[0].merchant").value("corner cafe"));
+        mvc.perform(get("/api/v1/transactions?unit=INR&reversal=true")
+                .header("Authorization", "Bearer " + owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1));
+        mvc.perform(get("/api/v1/dashboard/cash-flow?start=2025-04-02&end=2023-04-02&currency=INR")
+                .header("Authorization", "Bearer " + owner)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void legacyDemoIsDisabledWithoutLocalConfiguration() {
         String status = jdbc.sql("SELECT account_status FROM users WHERE email = :email")
                 .param("email", "divyanshu@finsight.local").query(String.class).single();

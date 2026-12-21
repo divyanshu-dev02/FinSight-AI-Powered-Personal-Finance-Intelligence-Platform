@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ArrowDownLeft, ArrowUpRight, Printer, Search, SlidersHorizontal, X } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
@@ -8,6 +8,7 @@ import { StatementInsights } from './StatementInsights';
 import './statementReport.css';
 
 interface Props {
+  tab: 'Overview'|'Spending'|'People & merchants'|'Transactions'|'Review';
   rows: Entry[];
   matches: Entry[];
   currency: string;
@@ -18,6 +19,16 @@ interface Props {
 }
 
 const field = 'min-w-0 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900';
+function SearchPayments({value,update}:{value:string;update:Props['update']}) {
+ const [draft,setDraft]=useState(value);
+ const handle=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ useEffect(()=>{setDraft(value);return ()=>clearTimeout(handle.current)},[value])
+ return <input className={field + ' pl-9'} aria-label="Search payments" placeholder="Search payments or categories" type="search"
+  value={draft} onChange={e=>{
+    const search=e.target.value;setDraft(search);clearTimeout(handle.current);
+    handle.current=setTimeout(()=>update({search}),180)
+  }} />
+}
 const colors = ['blue', 'teal', 'violet', 'amber', 'cyan', 'other'];
 const focusNames = { small: 'All small debits', tea: 'Tea & café payments', transfers: 'Possible transfers' };
 const reviews = { failed: "Failed", reversals: "Refunds or reversals", errors: 'Errors', matches: 'Possible duplicates', uncategorized: 'Uncategorized' };
@@ -49,7 +60,7 @@ function Breakdown({ title, buckets, total, select, currency }: {
           <button key={name} type="button" className="block w-full rounded-lg p-2 text-left hover:bg-gray-50"
             onClick={() => select(name)}>
             <span className="flex flex-wrap items-baseline justify-between gap-1">
-              <span className="min-w-0 truncate font-medium" title={name}>{name}</span>
+              <span className="min-w-0 break-words font-medium" title={name}>{name}</span>
               <strong className="break-all">{money(amount, currency)}</strong>
             </span>
             <span className="mt-1 flex items-center gap-3 text-xs text-slate-600">
@@ -70,10 +81,14 @@ function Breakdown({ title, buckets, total, select, currency }: {
   );
 }
 
-export function StatementReport({ rows, matches, currency, filters, update, error, balanceMessage }: Props) {
+export function StatementReport({ tab, rows, matches, currency, filters, update, error, balanceMessage }: Props) {
   const [printing, setPrinting] = useState(false);
+  const overview=tab==='Overview';
+  const spending=tab==='Spending';
+  const people=tab==='People & merchants';
   const threshold = units(filters.threshold) ?? 0n;
   const report = useMemo(() => summarize(matches, threshold), [matches, threshold]);
+  const [reset,setReset]=useState(0);
   const [question, setQuestion] = useState('');
   const answer = /^why does my closing balance not match\??$/i.test(question.trim()) && balanceMessage
     ? { text: balanceMessage + ' Review the marked rows against their printed running balances. Missing amounts or inconsistent bank data can cause differences.', filter: undefined }
@@ -122,10 +137,16 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
     try { window.print(); } finally { setPrinting(false); }
   }
 
-  const channels = [...new Set(rows.map(row => row.channel))].sort();
+  const channels = useMemo(()=>[...new Set(rows.map(row => row.channel))].sort(),[rows]);
+  const dates=useMemo(()=>rows.reduce((range,r)=>{
+    if(r.date&&(!range.start||r.date<range.start))range.start=r.date;
+    if(r.date&&r.date>range.end)range.end=r.date;
+    return range;
+  },{start:'',end:''}),[rows]);
   return (
     <section aria-label="Statement analysis" className="space-y-3 text-sm tabular-nums sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        {dates.start&&<span className="muted">File period · {formatDate(dates.start)} – {formatDate(dates.end)}</span>}
         <div className="inline-flex rounded-xl bg-gray-100 p-1">
           {['Statement', 'Proposed import'].map((label, i) => (
             <button type="button" key={label} aria-pressed={scope === label}
@@ -136,14 +157,13 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           ))}
         </div>
         <button type="button" className="action-button action-secondary" disabled={!valid} aria-label="Print / Save PDF" onClick={print}>
-          <Printer size={16} aria-hidden="true" /><span className="hidden sm:inline">Print / Save PDF</span>
+          <Printer size={16} aria-hidden="true" /><span>Print / Save PDF</span>
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-full sm:basis-48">
           <Search size={16} className="absolute left-3 top-3 text-gray-500" aria-hidden="true" />
-          <input className={field + ' pl-9'} aria-label="Search payments" placeholder="Search payments or categories" type="search"
-            value={filters.search} onChange={e => update({ search: e.target.value })} />
+          <SearchPayments key={reset} value={filters.search} update={update}/>
         </label>
         <select aria-label="Payment direction" className={field + ' !w-auto grow sm:grow-0'} value={filters.direction}
           onChange={e => update({ direction: e.target.value as Filters['direction'] })}>
@@ -158,7 +178,7 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           onChange={e => update({review:e.target.value as Filters['review']})}>
           <option value="">All statuses</option>{Object.entries(reviews).map(([v,label])=><option key={v} value={v}>{label}</option>)}
         </select>
-        <button type="button" className="px-2 py-2 text-blue-700 hover:underline" onClick={() => update(defaults)}>Reset filters</button>
+        <button type="button" className="px-2 py-2 text-blue-700 hover:underline" onClick={() => {setReset(n=>n+1);update(defaults)}}>Reset filters</button>
       </div>
       <details className="rounded-xl border border-gray-200 px-3 py-2">
         <summary className="cursor-pointer text-xs font-semibold text-gray-700">
@@ -194,9 +214,9 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
       {error ? <p role="alert" className="text-red-700">{error}</p> : !valid ? (
         <p role="status" className="rounded-xl bg-gray-50 p-4">No valid transactions in this selection. Check the rows below or reset the filters.</p>
       ) : <>
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4 sm:p-5">
+        <div className="statement-totals rounded-2xl p-4 sm:p-5">
           <p className="text-xs font-medium text-slate-600">{period} · {valid} of {rows.length} rows · {currency}</p>
-          <dl className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <dl className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
             <div className="min-w-0">
               <dt className="flex items-center gap-1 text-xs font-semibold text-slate-600"><ArrowUpRight size={15} /> Money out · {debitCount}</dt>
               <dd className="mt-1 break-words text-xl md:text-2xl font-bold tracking-tight text-heading">{cash(debits)}</dd>
@@ -205,9 +225,9 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
               <dt className="flex items-center gap-1 text-xs font-semibold text-slate-600"><ArrowDownLeft size={15} /> Money in · {creditCount}</dt>
               <dd className="mt-1 break-words text-xl font-bold text-emerald-700 sm:text-2xl">{cash(credits)}</dd>
             </div>
-            <div>
+            <div className="cash-net">
               <dt className="text-xs font-semibold text-slate-600">Net cash flow</dt>
-              <dd className={'mt-1 break-words text-xl font-bold sm:text-2xl ' + (net < 0n ? 'text-rose-700' : 'text-heading')}>{cash(net)}</dd>
+              <dd className={'mt-1 break-words text-xl font-bold sm:text-2xl ' + (net < 0n ? 'negative-net' : '')}>{cash(net)}</dd>
             </div>
           </dl>
           <p className="mt-2 text-xs leading-5 text-slate-600">{note}</p>
@@ -215,8 +235,8 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
             Largest debit · {report.largest.narration?.counterparty || report.largest.merchant || report.largest.channel} · {cash(report.largest.amount!)}</button>}
         </div>
 
-        {debitCount > 0 && <>
-          {months.length > 1 && <div>
+        {(overview||spending)&& <>
+          {overview && months.length > 1 && <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h5 className="font-bold">Monthly cash flow</h5>
               <span className="text-xs text-gray-600">Avg. out {cash(fraction(debits, BigInt(months.length) * 100n) * 100n)} per month with records</span>
@@ -249,7 +269,7 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           </div>
         </>}
       </>}
-      {!error && valid > 0 && <details className="rounded-xl border border-gray-200 p-4">
+      {overview && !error && valid > 0 && <details className="rounded-xl border border-gray-200 p-4">
         <summary className="cursor-pointer font-bold">Ask about this selection</summary>
         <p className="mt-2 text-xs text-slate-600">Uses the filtered preview on this device. Errors are excluded. Payees may be bank descriptions.</p>
         <div className="my-3 flex flex-wrap gap-2">
@@ -265,7 +285,7 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
             onClick={() => { update(answer.filter!); setQuestion(''); }}>Filter entries</button>}
         </div>
       </details>}
-      {!error && valid > 0 && <details className="rounded-xl border border-gray-200 p-4">
+      {(people||spending) && !error && valid > 0 && <details open className="rounded-xl border border-gray-200 p-4">
         <summary className="cursor-pointer font-bold">Sources, channels &amp; repeating payments</summary>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Breakdown title="Money received from" buckets={report.sources} total={credits} currency={currency}
@@ -287,8 +307,8 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           {item.name} · {cash(item.total)} in matching payments
         </button>)}
       </details>}
-      {!error && valid > 0 && <StatementInsights rows={matches} filters={filters} currency={currency} update={update}/>}
-      <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
+      {(overview||people||spending)&& !error && valid > 0 && <StatementInsights key={tab} tab={tab} rows={matches} filters={filters} currency={currency} update={update}/>}
+      {spending&&<section className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h5 className="font-bold">Small payments</h5>
           <label className="flex items-center gap-2 text-xs text-gray-600">Up to {currency}
@@ -315,7 +335,7 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           onClick={() => update({ payee: repeatedPayee.name, direction: 'DEBIT' })}>
           Review {repeatedPayee.count} payments to “{repeatedPayee.name}” totaling {cash(repeatedPayee.total)} across all amounts in this selection
         </button>}
-      </section>
+      </section>}
       {printing && createPortal(
         <article className="statement-print">
           <h1>FinSight · {scope} report</h1>
@@ -324,6 +344,7 @@ export function StatementReport({ rows, matches, currency, filters, update, erro
           {!!labels.length && <p>Filters · {labels.join(' · ')}</p>}
           {!!quality && <p>{quality}</p>}
           {balanceMessage && <p>Full statement check · {balanceMessage}</p>}
+          {balanceMessage&&<p>Whole file · {balanceMessage}</p>}
           <h2>Cash flow</h2>
           <p>Debits ({debitCount}) {cash(debits)} · Credits ({creditCount}) {cash(credits)} · Net {cash(net)}</p>
           {report.sources.length > 0 && <p>Top credit sources · {report.sources.filter(b => !b.name.includes('@') && !/\d{6}/.test(b.name)).slice(0,5).map(b => b.name + ' ' + cash(b.total)).join(' · ')}</p>}

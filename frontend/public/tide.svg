@@ -1,0 +1,16 @@
+<svg viewBox="0 0 420 175" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="glint">
+      <stop stop-color="#b4fff5" stop-opacity="0"/>
+      <stop offset=".57" stop-color="#b4fff5" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#b4fff5" stop-opacity=".42"/>
+    </linearGradient>
+    <path id="swell" d="M0 112C130 48 222 207 341 92S442 56 456 63"/>
+  </defs>
+  <g fill="none" stroke="url(#glint)" stroke-width="1.1">
+    <use href="#swell"/><use href="#swell" y="7"/><use href="#swell" y="14"/>
+    <use href="#swell" y="21"/><use href="#swell" y="28"/><use href="#swell" y="35"/>
+    <use href="#swell" y="42"/><use href="#swell" y="49"/><use href="#swell" y="56"/>
+    <use href="#swell" y="63"/><use href="#swell" y="70"/><use href="#swell" y="77"/>
+  </g>
+</svg>

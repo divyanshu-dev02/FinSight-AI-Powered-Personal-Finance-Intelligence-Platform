@@ -52,7 +52,7 @@ class TransactionServiceTest {
 
     @BeforeEach
     void setUp() {
-        transactionService = new TransactionService(transactionRepository, accountService, categoryService);
+        transactionService = new TransactionService(transactionRepository, accountService, categoryService, org.mockito.Mockito.mock(com.finsight.imports.service.StatementRules.class));
         testUser = new User(UUID.randomUUID(), "test@finsight.local", "hash", "Test User");
         activeAccount = new FinancialAccount(testUser, "Main Checking", AccountType.BANK_ACCOUNT, "INR",
                 new BigDecimal("10000.0000"), "HDFC");

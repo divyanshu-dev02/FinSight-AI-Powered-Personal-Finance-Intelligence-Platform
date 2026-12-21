@@ -9,7 +9,7 @@ import { api, type ApiResponse } from '@/lib/api';
 type Source = { id: string; label: string; path: string };
 type ChatStatus = { available: boolean; provider: string };
 type Reply = { answer: string; sources: Source[] };
-type Turn = Reply & { question: string };
+type Turn = Reply & { question: string; allowProvider:boolean };
 
 const suggestions = [
   'Compare spending this month with last month',
@@ -78,7 +78,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
         question, consent: allowProvider, month, comparable, provider, history,
       }, { signal: request.signal });
       if (!request.signal.aborted) {
-        setTurns(current => [...current, { question, ...data.data }]);
+        setTurns(current => [...current, { question, allowProvider, ...data.data }]);
         setMenu(false);
         if (!direct) setInput('');
       }
@@ -126,6 +126,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
               <span className="sr-only">You: </span>{turn.question}
             </p>
             <div className="space-y-2 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-900">
+              <p className="muted">{turn.allowProvider ? (hindi?'AI की अनुमति थी · स्रोत जाँचें':'AI assistance allowed · Check sources') : (hindi?'FinSight · बाहरी AI बंद':'FinSight · External AI off')}</p>
               <p className="whitespace-pre-wrap break-words"><span className="sr-only">Copilot: </span>{turn.answer}</p>
               {turn.sources.length > 0 && (
                 <ul aria-label="Sources" className="flex flex-wrap gap-2">

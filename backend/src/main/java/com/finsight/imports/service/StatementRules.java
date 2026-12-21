@@ -31,11 +31,28 @@ public class StatementRules {
 
     @Transactional
     public List<Rule> change(User owner, Rule rule) {
+        return write(owner,rule,false);
+    }
+
+    @Transactional
+    public void remember(User owner, Rule rule) {
+        if (rule.merchant() == null || rule.merchant().isBlank() || rule.categoryId() == null) {
+            throw new BusinessException("INVALID_CATEGORY_RULE", "Choose a merchant and category.");
+        }
+        write(owner,rule,true);
+    }
+
+    private List<Rule> write(User owner, Rule rule, boolean create) {
         boolean remove = rule.categoryId() == null;
         String where = " WHERE user_id = :owner AND merchant_key = :merchant AND direction = :direction";
-        var sql = jdbc.sql((remove ? "DELETE FROM import_category_rules" :
+        var sql = jdbc.sql(create ?
+                """
+                INSERT INTO import_category_rules (user_id, merchant_key, direction, category_id)
+                VALUES (:owner, :merchant, :direction, :category)
+                ON CONFLICT (user_id, merchant_key, direction) DO UPDATE SET category_id = EXCLUDED.category_id
+                """ : (remove ? "DELETE FROM import_category_rules" :
                 "UPDATE import_category_rules SET category_id = :category") + where)
-                .param("owner", owner.getId()).param("merchant", rule.merchant()).param("direction", rule.direction().name());
+                .param("owner", owner.getId()).param("merchant", StatementCategoryReview.normalizedMerchant(rule.merchant()).toLowerCase(java.util.Locale.ROOT)).param("direction", rule.direction().name());
         if (!remove) {
             var type = rule.direction() == TransactionDirection.CREDIT ? CategoryType.INCOME : CategoryType.EXPENSE;
             if (categories.findByIdAndAvailableForUser(rule.categoryId(), owner)
@@ -44,6 +61,6 @@ public class StatementRules {
             sql.param("category", rule.categoryId());
         }
         if (sql.update() != 1) throw new BusinessException("RULE_MISSING", "Refresh your saved rules.");
-        return list(owner);
+        return create ? List.of() : list(owner);
     }
 }

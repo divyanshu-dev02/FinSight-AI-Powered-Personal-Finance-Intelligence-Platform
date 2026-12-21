@@ -2,18 +2,12 @@ import { AuthShell } from './AuthShell';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type ApiResponse } from '@/lib/api';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import {regexes} from 'zod/mini';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
-const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required'),
-});
-
-type LoginFormData = z.infer<typeof loginSchema>;
+type LoginFormData = {email:string;password:string};
 
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
@@ -54,9 +48,7 @@ export function LoginPage() {
     resetField,
     clearErrors,
     formState: { errors, isSubmitting },
-  } = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
-  });
+  } = useForm<LoginFormData>();
 
   const onSubmit = async (data: LoginFormData) => {
     setErrorMessage(null);
@@ -95,7 +87,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {demoEmail && (
+        <div className="demo-slot">{demoEmail && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
             <span className="font-semibold">Demo account</span>
             <button type="button" disabled={demoPending || isSubmitting}
@@ -110,7 +102,7 @@ export function LoginPage() {
               Auto-fill Demo Credentials
             </button>
           </div>
-        )}
+        )}</div>
 
         <form className="space-y-4" onSubmit={useDemo ? event => void enterDemo(event) : handleSubmit(onSubmit)}>
           <div>
@@ -119,7 +111,7 @@ export function LoginPage() {
               id="login-email-address"
               type="email"
               autoComplete="email"
-              {...register('email', { onChange: () => setUseDemo(false) })}
+              {...register('email', { required:'Please enter a valid email address', pattern:{value:regexes.email,message:'Please enter a valid email address'}, onChange: () => setUseDemo(false) })}
               className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-gray-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 text-sm transition-all"
               placeholder="you@example.com"
             />
@@ -139,7 +131,7 @@ export function LoginPage() {
               id="login-password"
                 type="password"
                 autoComplete="current-password"
-                {...register('password')}
+                {...register('password',{required:'Password is required'})}
                 className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-gray-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 text-sm transition-all"
                 placeholder="••••••••"
               />

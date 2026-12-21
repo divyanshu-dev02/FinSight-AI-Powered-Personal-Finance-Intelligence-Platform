@@ -1,6 +1,7 @@
 package com.finsight.transactions.service;
 
 import com.finsight.accounts.entity.FinancialAccount;
+import com.finsight.imports.service.StatementRules;
 import com.finsight.accounts.service.AccountService;
 import com.finsight.categories.entity.Category;
 import com.finsight.categories.service.CategoryService;
@@ -38,10 +39,12 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final AccountService accountService;
     private final CategoryService categoryService;
+    private final StatementRules rules;
 
     public TransactionService(TransactionRepository transactionRepository,
                               AccountService accountService,
-                              CategoryService categoryService) {
+                              CategoryService categoryService, StatementRules rules) {
+        this.rules = rules;
         this.transactionRepository = transactionRepository;
         this.accountService = accountService;
         this.categoryService = categoryService;
@@ -74,6 +77,27 @@ public class TransactionService {
             var account = transaction.get("account");
             boolean chartScope = chartStart != null;
             if (!includeArchived || chartScope) conditions.add(cb.isTrue(account.get("active")));
+            if (filter.unit() != null) conditions.add(cb.equal(transaction.get("currency"), filter.unit()));
+            if (filter.minimum() != null) conditions.add(cb.ge(transaction.get("amount"), filter.minimum()));
+            if (filter.maximum() != null) conditions.add(cb.le(transaction.get("amount"), filter.maximum()));
+            if (Boolean.TRUE.equals(filter.unassigned())) conditions.add(cb.isNull(transaction.get("category")));
+            if (filter.channel() != null || Boolean.TRUE.equals(filter.reversal())) {
+                // Match complete narration tokens, never substrings in a person's name.
+                var description = transaction.<String>get("description");
+                if (filter.channel() != null) {
+                    String token = switch (filter.channel()) {
+                        case CHEQUE -> "CHQ|CLG|CHEQUE";
+                        case CARD -> "POS|CARD";
+                        default -> filter.channel().name();
+                    };
+                    conditions.add(cb.isTrue(cb.function("regexp_like", Boolean.class, description,
+                            cb.literal("(?i)\\m(" + token + ")\\M"))));
+                }
+                if (Boolean.TRUE.equals(filter.reversal())) {
+                    conditions.add(cb.isTrue(cb.function("regexp_like", Boolean.class, description,
+                            cb.literal("(?i)\\m(refund|reversal|reversed|chargeback|returned)\\M"))));
+                }
+            }
             if (filter.accountId() != null) conditions.add(cb.equal(account.get("id"), filter.accountId()));
             if (filter.categoryId() != null) conditions.add(cb.equal(transaction.get("category").get("id"), filter.categoryId()));
 
@@ -87,7 +111,9 @@ public class TransactionService {
                 conditions.add(cb.isFalse(transaction.get("isTransfer")));
             }
             if (filter.type() != null) {
-                if (filter.type() == TransactionFilter.Type.TRANSFER) {
+                if (filter.type() == TransactionFilter.Type.ACTIVITY) {
+                    conditions.add(cb.isFalse(transaction.get("isTransfer")));
+                } else if (filter.type() == TransactionFilter.Type.TRANSFER) {
                     conditions.add(cb.isTrue(transaction.get("isTransfer")));
                 } else {
                     conditions.add(cb.isFalse(transaction.get("isTransfer")));
@@ -192,6 +218,9 @@ public class TransactionService {
             transaction.setNotes(request.notes());
         }
 
+        if (Boolean.TRUE.equals(request.rememberCategory())) {
+            rules.remember(user, new StatementRules.Rule(transaction.getMerchant(), transaction.getDirection(), request.categoryId()));
+        }
         Transaction updated = transactionRepository.save(transaction);
         return TransactionResponse.fromEntity(updated);
     }

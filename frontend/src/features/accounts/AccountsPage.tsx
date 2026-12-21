@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { api, ApiResponse } from '@/lib/api';
 import { FinancialAccount, AccountType } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { Panel, PaperArt } from '@/components/Elements';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
 const accountSchema = z.object({
@@ -25,7 +26,7 @@ export function AccountsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { data: allAccounts, isLoading } = useQuery(archivedInclusiveAccountsQuery);
+  const { data: allAccounts, isLoading, isError, refetch } = useQuery(archivedInclusiveAccountsQuery);
 
   const createMutation = useMutation({
     mutationFn: async (data: AccountFormData) => {
@@ -118,17 +119,7 @@ export function AccountsPage() {
   const archivedAccounts = allAccounts?.filter((a) => !a.active) || [];
   const currentList = activeTab === 'ACTIVE' ? activeAccounts : archivedAccounts;
 
-  // Calculate Asset vs Loan subtotals
-  const totalAssets = activeAccounts
-    .filter((a) => a.type !== 'LOAN')
-    .reduce((acc, curr) => acc + (curr.currentBalance || 0), 0);
-
-  const totalLoans = activeAccounts
-    .filter((a) => a.type === 'LOAN')
-    .reduce((acc, curr) => acc + (curr.currentBalance || 0), 0);
-
-  const totalNetBalance = totalAssets - totalLoans;
-
+  const currencies=[...new Set(activeAccounts.map(a=>a.currency))].sort();
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -136,7 +127,7 @@ export function AccountsPage() {
         <div>
           <h1 className="page-title">Financial Accounts</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Manage your accounts. Assets add to Net Worth; loans and liabilities are subtracted automatically.
+            Active balances are grouped by currency. Liabilities reduce your net balance.
           </p>
         </div>
         <button
@@ -152,27 +143,17 @@ export function AccountsPage() {
         </button>
       </div>
 
-      {/* Account Balance Summary Banner */}
-      <div className="account-overview rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-slate-800 p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-200">Total Net Account Equity</p>
-          <h3 className="text-3xl font-black tracking-tight mt-1">
-            {formatCurrency(totalNetBalance, 'INR')}
-          </h3>
-          <p className="text-xs text-blue-200 mt-1">
-            Net balance across {activeAccounts.length} active account(s)
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-4 text-xs">
-          <div className="bg-[#fff]/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
-            <p className="text-blue-200 text-[11px]">Liquid Assets</p>
-            <p className="text-base font-bold text-emerald-300">+{formatCurrency(totalAssets, 'INR')}</p>
-          </div>
-          <div className="bg-[#fff]/10 backdrop-blur-xs rounded-xl p-3 border border-white/10">
-            <p className="text-blue-200 text-[11px]">Outstanding Loans</p>
-            <p className="text-base font-bold text-red-300">-{formatCurrency(totalLoans, 'INR')}</p>
-          </div>
-        </div>
+      <div className="account-summary">
+        {currencies.map(unit=>{
+          const group=activeAccounts.filter(a=>a.currency===unit);
+          const assets=group.reduce((v,a)=>v+(a.type==='LOAN'?0:Math.max(a.currentBalance,0)),0);
+          const debt=group.reduce((v,a)=>v+(a.type==='LOAN'?Math.abs(a.currentBalance):Math.max(-a.currentBalance,0)),0);
+          return <section key={unit} className="surface"><h2>{unit} · Net balance</h2>
+           <b>{formatCurrency(assets-debt,unit)}</b>
+           <div className="split muted"><span>Assets {formatCurrency(assets,unit)}</span><span>Liabilities {formatCurrency(debt,unit)}</span></div>
+          </section>
+        })}
+        {!currencies.length&&!isLoading&&!isError&&<div className="surface split"><PaperArt/><p>Add a financial account to start tracking payments.</p></div>}
       </div>
 
       {/* Tabs */}
@@ -206,7 +187,7 @@ export function AccountsPage() {
         </button>
       </div>
 
-      {isLoading ? (
+      {isError ? <p className="notice notice-error" role="alert">Accounts unavailable. <button onClick={()=>void refetch()}>Retry</button></p> : isLoading ? (
         <div className="flex justify-center p-12">
           <LoadingSpinner size="lg" />
         </div>
@@ -254,7 +235,7 @@ export function AccountsPage() {
 
                   <h3 className="mt-3 text-lg font-bold text-gray-900">{acc.name}</h3>
                   <p className={`mt-2 text-2xl font-black ${isLoan ? 'text-red-600' : 'text-gray-900'}`}>
-                    {isLoan ? '-' : ''}{formatCurrency(acc.currentBalance, acc.currency)}
+                    {formatCurrency(isLoan?-Math.abs(acc.currentBalance):acc.currentBalance, acc.currency)}
                   </p>
                   <p className="text-xs text-gray-400 mt-1">
                     Opening: {formatCurrency(acc.openingBalance, acc.currency)}
@@ -342,18 +323,7 @@ export function AccountsPage() {
 
       {/* Modal Dialog */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-bold text-gray-900">Add Financial Account</h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                ✕
-              </button>
-            </div>
-
+        <Panel title="Add financial account" close={()=>setIsModalOpen(false)}>
             {errorMessage && (
               <div className="mt-3 rounded-lg bg-red-50 p-3 border border-red-200 text-xs text-red-700">
                 {errorMessage}
@@ -362,8 +332,8 @@ export function AccountsPage() {
 
             <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Account Name</label>
-                <input
+                <label htmlFor="field-name" className="block text-xs font-semibold text-gray-700">Account Name</label>
+                <input id="field-name"
                   type="text"
                   placeholder="e.g. HDFC Salary Account, Car Loan, SBI Savings"
                   {...register('name')}
@@ -373,8 +343,8 @@ export function AccountsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Account Type</label>
-                <select
+                <label htmlFor="field-type" className="block text-xs font-semibold text-gray-700">Account Type</label>
+                <select id="field-type"
                   {...register('type')}
                   className="mt-1 block w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
@@ -388,8 +358,8 @@ export function AccountsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700">Institution Label (Optional)</label>
-                <input
+                <label htmlFor="field-institutionLabel" className="block text-xs font-semibold text-gray-700">Institution Label (Optional)</label>
+                <input id="field-institutionLabel"
                   type="text"
                   placeholder="e.g. HDFC Bank, SBI, ICICI"
                   {...register('institutionLabel')}
@@ -399,8 +369,8 @@ export function AccountsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Currency</label>
-                  <input
+                  <label htmlFor="field-currency" className="block text-xs font-semibold text-gray-700">Currency</label>
+                  <input id="field-currency"
                     type="text"
                     maxLength={3}
                     {...register('currency')}
@@ -412,8 +382,8 @@ export function AccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">Opening Balance</label>
-                  <input
+                  <label htmlFor="field-openingBalance" className="block text-xs font-semibold text-gray-700">Opening Balance</label>
+                  <input id="field-openingBalance"
                     type="number"
                     step="0.01"
                     {...register('openingBalance')}
@@ -443,8 +413,7 @@ export function AccountsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </Panel>
       )}
     </div>
   );

@@ -32,18 +32,22 @@ export function ThemeSelect() {
       setPreference(next);
     };
 
+    const syncControls = () => setPreference(normalizeTheme(document.documentElement.dataset.themePreference));
+    window.addEventListener('finsight-theme-change',syncControls);
     syncSystemTheme();
     systemTheme?.addEventListener('change', syncSystemTheme);
     window.addEventListener('storage', syncSavedTheme);
     return () => {
       systemTheme?.removeEventListener('change', syncSystemTheme);
       window.removeEventListener('storage', syncSavedTheme);
+      window.removeEventListener('finsight-theme-change',syncControls);
     };
   }, []);
 
   function changeTheme(next: ThemePreference) {
     applyTheme(next, window.matchMedia?.(systemThemeQuery).matches ?? false);
     setPreference(next);
+    window.dispatchEvent(new Event('finsight-theme-change'));
     try {
       window.localStorage.setItem(storageKey, next);
     } catch {
