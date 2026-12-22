@@ -11,7 +11,15 @@ FinSight helps you see where your money goes. Import a bank statement, explore s
 3. Pick a currency and select **View range transactions** to check the total against the underlying expenses.
 4. Open **Copilot**, choose **English** or **हिन्दी**, select the same dates and tap **Spending** or **कुल खर्च**. Compare the amount for the same currency.
 
-If a period has no records, try an earlier month. To test an import, open **Transactions → Analyze or import statement**, select a matching account, and preview the file. Choose a personal account to keep changes across sign-ins. New users can add a financial account under **Accounts** first.
+### Check the demo balances
+
+Each fresh hosted demo includes the current month through today and five complete months. Open **Accounts** to inspect Demo Everyday, Demo Savings, Demo Credit Card, Demo Pocket and the USD Travel Wallet. The ledger includes recurring bills, variable grocery purchases, ₹25.50 tea payments, freelance work and occasional larger expenses. Select **Dark** in the theme menu to view the charcoal dashboard and its moonlit net-worth card.
+
+- **Check a complete month.** Select last month on the dashboard. INR income should be ₹62,000 and expenses ₹25,377. That includes ₹255 for ten visits to Demo Chai. Transfers to savings and payments against the card move balances without adding expenses. The course charged to the card counts once.
+- **Try a statement.** In a fresh temporary demo, open **Statement analyzer → Use sample → Parse & Preview Statement**. The eight entries contain ₹800 in credits and ₹986.25 in debits. Previewing leaves Demo Pocket at ₹2,000. Review the rows and confirm all eight to change it to ₹1,813.75. The sample shortcut disappears when the balance changes.
+- **Verify the result.** In **Copilot → Planning, balances and comparisons**, select **Show my account balances**. Compare the answer with **Accounts**. The dashboard converts the USD wallet to INR for net worth using the app’s configured rate. Account balances and net worth are current even when you select an earlier reporting month.
+
+Personal accounts start with their own data. Add a financial account under **Accounts** before uploading a statement in the matching currency.
 
 The hosted demo ends at the time shown in the banner (normally 15 minutes). Sign out and sign back in if you still have an older read-only demo session. Each new sign-in starts fresh. The server removes expired workspaces every five minutes while running, including records created inside them. Personal accounts and the local development fixture have no demo expiry.
 

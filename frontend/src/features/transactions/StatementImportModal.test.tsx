@@ -116,3 +116,39 @@ it('filters the complete preview before paging, checks balances and prints witho
     print.mockRestore();
   }
 });
+
+it('offers the sample only in temporary demos and requires preview before saving', async () => {
+  const accounts = [
+    { id: 'bank', name: 'Checking', currency: 'INR', currentBalance: 500 },
+    { id: 'wallet', name: 'Demo Pocket', type: 'DIGITAL_WALLET', currency: 'INR',
+      currentBalance: 2000, institutionLabel: 'Synthetic demo', createdAt: '2026-01-03T00:00:00Z' },
+  ];
+  const get = vi.spyOn(api, 'get').mockImplementation(async url => ({
+    data: { data: url === '/accounts' ? accounts : [] },
+  }));
+  const post = vi.spyOn(api, 'post');
+  const client = new QueryClient();
+  const screenFor = (temporaryDemo: boolean) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <StatementImportModal isOpen temporaryDemo={temporaryDemo} onClose={() => undefined} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  try {
+    const view = render(screenFor(false));
+    await screen.findByRole('option', { name: /Demo Pocket/ });
+    expect(screen.queryByText('Use sample')).not.toBeInTheDocument();
+    view.rerender(screenFor(true));
+    fireEvent.click(screen.getByText('Use sample'));
+    expect(screen.getByLabelText('Target Financial Account')).toHaveValue('wallet');
+    expect(screen.getByText('demo-pocket.csv')).toBeInTheDocument();
+    expect(screen.getByText('Parse & Preview Statement')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Target Financial Account'), { target: { value: 'bank' } });
+    expect(screen.queryByText('demo-pocket.csv')).not.toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    get.mockRestore();
+    post.mockRestore();
+  }
+});
