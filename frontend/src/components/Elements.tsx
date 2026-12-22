@@ -97,7 +97,7 @@ export function Panel({
 }
 export function PaperArt() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 124 84" width="124" height="84">
+    <svg className="paper-art" aria-hidden="true" viewBox="0 0 124 84" width="124" height="84">
       <path d="M8 60 41 14h52l23 46-12 12H21Z" fill="#88b4ff" opacity=".24" />
       <rect
         transform="rotate(-11 60 43)"

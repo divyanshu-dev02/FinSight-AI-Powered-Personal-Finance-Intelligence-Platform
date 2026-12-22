@@ -35,37 +35,27 @@
     linear-gradient(114deg, #152e76, #3156c9);
 }
 :root[data-theme='dark'] {
-  --ink: #f2f5ff;
-  --muted: #a9b7cf;
-  --paper: #151e30;
-  --base: #0b101c;
-  --line: #293449;
-  --blue: #a5baff;
-  --wash: #23345a;
-  --in: #55dfbc;
-  --out: #ff93a7;
-  --bar-in: #3ed4b2;
-  --bar-out: #8c9eff;
-  --chrome: #101827;
-  --sky-glow: #162244;
-  --sea-glow: #0d2933;
-  --surface: 21 30 48;
-  --canvas: 11 16 28;
-  --border: 41 52 73;
-  --border-strong: 65 81 108;
-  --surface-muted: 26 37 58;
-  --surface-hover: 33 45 67;
-  --text-primary: 242 245 255;
-  --text-secondary: 192 204 227;
-  --text-muted: 169 183 207;
-  --text-blue: 165 186 255;
-  --surface-blue: 34 51 88;
-  --lift: inset 0 1px 0 #ffffff05, 0 10px 26px -14px #02071388;
+  --ink: rgb(var(--text-primary));
+  --muted: rgb(var(--text-muted));
+  --paper: rgb(var(--surface));
+  --base: rgb(var(--canvas));
+  --line: rgb(var(--border));
+  --blue: rgb(var(--text-blue));
+  --wash: rgb(var(--surface-blue));
+  --primary: #bca9ff;
+  --in: #59dfb4;
+  --out: #ff8e9d;
+  --bar-in: #5adbb6;
+  --bar-out: #af96ff;
+  --chrome: #141419;
+  --sky-glow: #1e1a2d;
+  --sea-glow: #191725;
+  --lift: inset 0 1px #ffffff04, 0 4px 14px -8px #0006;
   --panel-shadow: var(--lift);
   --ocean:
+    linear-gradient(115deg, #30275e, #33256866),
     url('/tide.svg') center / 100% 100% no-repeat,
-    radial-gradient(ellipse at 105% 100%, #117b83, transparent 55%),
-    linear-gradient(115deg, #203771, #364fa6);
+    radial-gradient(ellipse at 105% 100%, #7067b6, transparent 65%), #473681;
 }
 html:root,
 body,
@@ -105,8 +95,7 @@ body {
   border-radius: 10px;
   font-weight: 600;
 }
-.action-primary:not(:disabled),
-[data-theme='dark'] .action-primary:not(:disabled) {
+.action-primary:not(:disabled) {
   background: linear-gradient(115deg, #305cdb, #484bd1);
   border-color: #344dcb;
   color: white;
@@ -116,6 +105,18 @@ body {
 }
 .action-primary:not(:disabled):hover {
   background: #173fae;
+}
+[data-theme='dark'] .action-primary {
+  background: var(--primary);
+  border-color: #cabaff;
+  color: #21183e;
+  box-shadow: inset 0 1px #ffffff40, 0 2px 6px #0002;
+}
+[data-theme='dark'] .action-primary:not(:disabled):hover {
+  background: #cebeff;
+}
+[data-theme='dark'] :is(.brand img, .paper-art) {
+  filter: hue-rotate(28deg) brightness(1.22);
 }
 .brand {
   letter-spacing: -0.055em;
@@ -410,13 +411,18 @@ body:has(dialog[open]) {
   padding: var(--space);
   box-shadow: var(--lift);
 }
-.auth-panel,
-[data-theme='dark'] .auth-panel {
+.auth-panel {
   background: #143678;
   position: relative;
   isolation: isolate;
   padding: clamp(28px, 4vw, 75px);
   overflow: hidden;
+}
+[data-theme='dark'] .auth-panel {
+  background: linear-gradient(#18162b, #211d45 58%);
+}
+[data-theme='dark'] .auth-panel .horizon {
+  content: url('/moonrise.svg');
 }
 .auth-panel:after {
   display: none;
@@ -641,6 +647,13 @@ body:has(dialog[open]) {
   background: var(--ocean);
   border-color: #ffffff10;
 }
+/* Keep the moon round and the brightest part away from the amount. */
+[data-theme='dark'] .metric-card:first-child {
+  background:
+    linear-gradient(100deg, #322767 8%, #322767eb 47%, #302567a3 67%, #23194624 84%),
+    url('/moonrise.svg') 86% 57% / cover no-repeat #322767;
+  text-shadow: 0 1px 4px #181036cc;
+}
 .frame .metric-card:first-child :is(dd, dt) {
   background: transparent;
 }
@@ -862,6 +875,14 @@ body:has(dialog[open]) {
 .distribution a:hover {
   color: var(--blue);
 }
+[data-theme='dark'] .allocation {
+  --slice-1: var(--bar-out);
+  --slice-2: var(--bar-in);
+  --slice-3: #ffc177;
+  --slice-4: #81b4ff;
+  --slice-5: #f18aa9;
+  --slice-6: #9b9db6;
+}
 .wheel {
   width: 158px;
   height: 158px;
@@ -1018,6 +1039,10 @@ body:has(dialog[open]) {
 .steps [aria-current]:before {
   color: white;
   background: #2452d1;
+}
+[data-theme='dark'] .steps [aria-current]:before {
+  color: var(--base);
+  background: var(--blue);
 }
 .drop {
   border: 1.5px dashed var(--blue);
@@ -1430,9 +1455,18 @@ body:has(dialog[open]) {
   color: white;
 }
 [data-theme='dark'] .rail .rail-item[aria-current='page'] {
-  background: linear-gradient(110deg, #293f76, #233359);
-  color: #d3e0ff;
-  box-shadow: inset 0 0 0 1px #425b93;
+  background: linear-gradient(105deg, #393052, #2a253c);
+  color: #e5ddff;
+  box-shadow: none;
+}
+[data-theme='dark'] .rail-item[aria-current='page'] svg {
+  color: var(--blue);
+}
+[data-theme='dark'] .rail-item:hover {
+  background-color: rgb(var(--surface-muted));
+}
+[data-theme='dark'] .dock {
+  box-shadow: 0 -5px 20px #0003;
 }
 .rail .rail-item[aria-current='page'] svg,
 .dock .rail-item[aria-current='page'] svg {
@@ -1447,8 +1481,9 @@ body:has(dialog[open]) {
   box-shadow: 0 0 0 1px #8dc1e94d;
 }
 [data-theme='dark'] .profile span:not(.sr-only) {
-  background: linear-gradient(135deg, #3f4d97, #1e525b);
-  color: #edffff;
+  background: #3d355d;
+  color: #dfd6ff;
+  box-shadow: inset 0 0 0 1px #ffffff12;
 }
 .theme-select {
   background: var(--base);
@@ -1470,8 +1505,8 @@ body:has(dialog[open]) {
   background: #fff3d9;
 }
 [data-theme-preference='dark'] .theme-select .theme-select-icon {
-  color: #d4dfff;
-  background: #304678;
+  color: var(--blue);
+  background: var(--wash);
 }
 .mast .theme-select-label {
   min-width: 46px;
@@ -1510,7 +1545,7 @@ body:has(dialog[open]) {
     .sr-only,
     .theme-select select
   ) {
-  background-color: #101827;
+  background-color: var(--chrome);
   border-color: rgb(var(--border-strong));
 }
 .flow-bars i {
@@ -1533,6 +1568,21 @@ body:has(dialog[open]) {
 .frame .metric-icon {
   border-radius: 11px;
 }
+[data-theme='dark'] .metric-card .metric-orange {
+  background: #40272f;
+  color: var(--out);
+}
+[data-theme='dark'] .metric-card dt {
+  color: rgb(var(--text-secondary));
+}
+[data-theme='dark'] .metric-card:first-child dt {
+  color: white;
+}
+[data-theme='dark'] .metric-change:is(.amount-positive, .amount-negative) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
 .frame .metric-value {
   font-weight: 700;
 }
@@ -1543,6 +1593,17 @@ body:has(dialog[open]) {
   box-shadow:
     0 1px 4px #182e591a,
     inset 0 0 0 1px var(--line);
+}
+[data-theme='dark'] .frame .switcher button[aria-pressed='true'] {
+  background: var(--wash);
+  box-shadow: none;
+}
+[data-theme='dark'] .flow-bars button[aria-pressed='true'] {
+  background: linear-gradient(transparent, #aa92ff16);
+}
+[data-theme='dark'] .flow-reading {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
 }
 .frame .switcher button:not([aria-pressed='true']):hover {
   color: var(--blue);

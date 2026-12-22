@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 260">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#211d45"/>
+      <stop offset=".38" stop-color="#5746a1"/>
+      <stop offset=".7" stop-color="#ca95ea"/>
+      <stop offset="1" stop-color="#ffbeac"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#ffe6ef" stop-opacity=".85"/>
+      <stop offset=".39" stop-color="#ffd2ee" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#ed9dff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#937adf"/>
+      <stop offset=".64" stop-color="#554db4"/>
+      <stop offset="1" stop-color="#302973"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#ffebec"/>
+      <stop offset="1" stop-color="#f7cbff" stop-opacity=".12"/>
+    </linearGradient>
+    <path id="star" d="M0 -4 1 -1 4 0 1 1 0 4 -1 1 -4 0 -1 -1Z"/>
+    <path id="pine" d="M0 0 -7 1 -3 -7 -6 -6 -2 -14 -4 -13 0 -26 4 -13 2 -14 6 -6 3 -7 7 1Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H480V196H0Z"/>
+  <circle fill="url(#halo)" cx="393" cy="118" r="98"/>
+  <circle fill="#fff5e5" cx="393" cy="118" r="22"/>
+  <g fill="#fff" opacity=".85">
+    <use xlink:href="#star" x="303" y="52"/><use xlink:href="#star" x="459" y="81"/>
+    <use xlink:href="#star" x="169" y="95"/><use xlink:href="#star" x="68" y="39"/>
+    <path d="M18 70h2v2h-2zM88 108h2v2h-2zM235 56h2v2h-2zM252 109h2v2h-2zM269 31h2v2h-2zM318 116h2v2h-2zM370 61h2v2h-2zM439 27h2v2h-2zM469 51h2v2h-2zM344 20h2v2h-2zM131 33h2v2h-2zM333 83h2v2h-2z"/>
+  </g>
+  <path fill="#9272cd" d="m0 148 55-25 36 22 20-5 60 28 52-26 49 22 39-17 22 8 27-11 24 16 18-4 15 3 63-30v67H0Z"/>
+  <path fill="#6555b4" d="m0 129 58 35 19-9 68 27 60-21 47 9 26-16 30 10 14-3 38 16 38-9 15 1 67-34v61H0Z"/>
+  <path fill="#453994" d="m0 168 72 14 55-15 79 20 68-8 29-8 53 15 69-12 55-16v38H0Z"/>
+  <path fill="url(#lake)" d="M0 191H480V260H0Z"/>
+  <path stroke="#d8d4ff" opacity=".4" d="M0 196h252m48 4h57m-19 9h32m44-12h57m-58 27h31m-140 7h33m-184-12h108m-13 21h64"/>
+  <path fill="url(#light)" d="M363 192h62l-40 3 24 2-38 1 12 2h35l-28 4 29 2-53 2 35 3-43 3 62 1-36 4 23 3-55 3 68 3-40 4 46 4-67 2 43 4-55 5 84 5-45 8h-29l45-7-66-4 41-5-38-3 38-5-33-3 34-5-39-4 36-3-17-4 21-2-31-3 29-3-12-3 22-3-17-2 19-3Z"/>
+  <path fill="#302971" d="m0 151 93 37 45-13 68 14 17 7 73 7-296 4zm480 20-54 13-21 9h75Z"/>
+  <g fill="#1c194a">
+    <use xlink:href="#pine" x="474" y="211"/><use xlink:href="#pine" x="462" y="217"/>
+    <use xlink:href="#pine" x="451" y="226"/><use xlink:href="#pine" x="202" y="225"/>
+    <use xlink:href="#pine" x="190" y="222"/><use xlink:href="#pine" x="175" y="219"/>
+    <path d="m0 162 96 45 72 5 55 14 22 1 72 33H0zm480 42-36 18-12 12-52 26h100Z"/>
+  </g>
+</svg>

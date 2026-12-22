@@ -12,6 +12,7 @@ import { checkBalances, figure, defaults, filterStatement, money, prepareRows, u
 import type { CsvPreviewRow, Filters, RowReview } from './statementAnalysis';
 import { EditRow, RowDetails, RuleManager } from './StatementReview';
 import { StatementQuality, type Reconciliation } from './StatementInsights';
+import { demoStatement } from './demoStatement';
 import { StatementReport } from './StatementReport';
 
 interface CsvColumnMapping {
@@ -82,11 +83,12 @@ interface ImportBatch {
 }
 
 interface StatementImportModalProps {
+  temporaryDemo?: boolean;
   isOpen: boolean;
   onClose: () => void;
 }
 
-export function StatementImportModal({ isOpen, onClose }: StatementImportModalProps) {
+export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }: StatementImportModalProps) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<'UPLOAD' | 'PREVIEW' | 'SUCCESS' | 'HISTORY'>('UPLOAD');
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
@@ -146,6 +148,11 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
     queryFn: async () => (await api.get<ApiResponse<ImportBatch[]>>('/transactions/imports')).data.data,
     enabled: isOpen && step === 'HISTORY',
   });
+  const pocket = temporaryDemo ? accounts?.find(item =>
+    item.name === 'Demo Pocket' && item.type === 'DIGITAL_WALLET' && item.currency === 'INR'
+    && item.institutionLabel === 'Synthetic demo' && item.currentBalance === 2000
+  ) : undefined;
+  const sample = useMemo(() => pocket && demoStatement(pocket.createdAt), [pocket]);
   const account = accounts?.find(item => item.id === selectedAccountId);
   const rows = useMemo(() => prepareRows(previewData?.previewRows ?? [], reviews, categories ?? [],
     skipDuplicates, keep), [previewData, reviews, categories, skipDuplicates, keep]);
@@ -434,6 +441,18 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
         {step === 'UPLOAD' && (
           <fieldset disabled={previewMutation.isPending} className="surface upload-form min-w-0 space-y-4">
             <legend className="sr-only">Analyze your statement</legend>
+            {sample && pocket && !selectedFile && (
+              <div className="split rounded-xl bg-blue-50 p-3">
+                <div className="text-sm text-slate-800">
+                  <strong>Try a sample statement</strong>
+                  <p className="mt-1 text-xs text-slate-600">8 entries · Demo Pocket · ₹2,000.00 opening balance</p>
+                </div>
+                <button type="button" className="action-button action-secondary" onClick={() => {
+                  setSelectedAccountId(pocket.id);
+                  chooseFile(sample);
+                }}>Use sample</button>
+              </div>
+            )}
             {/* Target Account Picker */}
             <div>
               <label htmlFor="statement-target-account" className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
@@ -442,7 +461,10 @@ export function StatementImportModal({ isOpen, onClose }: StatementImportModalPr
               <select
                 id="statement-target-account"
                 value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
+                onChange={(e) => {
+                  if (selectedFile === sample) setSelectedFile(null);
+                  setSelectedAccountId(e.target.value);
+                }}
                 className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-medium text-gray-800 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition-all"
               >
                 <option value="">Choose an account</option>

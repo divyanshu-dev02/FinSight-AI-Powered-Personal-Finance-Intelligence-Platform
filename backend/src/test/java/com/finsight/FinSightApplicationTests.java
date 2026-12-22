@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -80,6 +81,49 @@ class FinSightApplicationTests {
 
     @Autowired
     private com.finsight.identity.service.DemoWorkspaces demos;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void demoBalancesReconcileWithSixMonthsOfActivity(
+            @Autowired com.finsight.accounts.repository.FinancialAccountRepository accounts,
+            @Autowired com.finsight.analytics.service.FinancialCalculationService calculations) {
+        var user = demos.open(900);
+        LocalDate today = jdbc.sql("SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date").query(LocalDate.class).single();
+        var month = YearMonth.from(today);
+        var active = accounts.findByUserAndActiveTrueOrderByCreatedAtDesc(user);
+        var balances = calculations.calculateAccountBalances(active);
+        assertThat(active).hasSize(5);
+        BigDecimal netWorth = BigDecimal.ZERO;
+        for (var account : active) {
+            var balance = balances.get(account.getId());
+            assertThat(balance).isEqualByComparingTo(calculations.calculateAccountBalance(account));
+            if ("Demo Savings".equals(account.getName())) {
+                assertThat(balance).isEqualByComparingTo(today.getDayOfMonth() >= 19 ? "49000" : "44500");
+            }
+            if ("Demo Pocket".equals(account.getName())) assertThat(balance).isEqualByComparingTo("2000");
+            netWorth = netWorth.add("USD".equals(account.getCurrency()) ? balance.multiply(new BigDecimal("86.50")) : balance);
+        }
+        var summary = calculations.calculateMonthlySummary(user, month);
+        assertThat(summary.totalNetWorth()).isEqualByComparingTo(netWorth);
+        assertThat(summary.totalLiabilities()).isEqualByComparingTo(
+                today.getDayOfMonth() >= 2 && today.getDayOfMonth() < 8 ? "3000" : "1500");
+        // Includes ten 25.50 purchases and one card charge. Neither transfer nor USD spending counts.
+        assertThat(summary.previousMonthExpense()).isEqualByComparingTo("25377");
+        assertThat(summary.previousMonthIncome()).isEqualByComparingTo("62000");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM transactions t LEFT JOIN transactions other ON other.id=t.transfer_transaction_id
+                WHERE t.user_id=:owner AND (t.transaction_date > :today OR t.transaction_date < :first
+                    OR (t.is_transfer AND (other.transfer_transaction_id IS DISTINCT FROM t.id
+                        OR other.user_id <> t.user_id OR other.direction=t.direction OR other.amount<>t.amount
+                        OR other.account_id<>t.transfer_account_id)))
+                """).param("owner", user.getId()).param("today", today).param("first", month.minusMonths(5).atDay(1))
+                .query(Long.class).single()).isZero();
+        for (int i = 0; i < 6; i++) {
+            var period = calculations.calculateMonthlySummary(user, month.minusMonths(i));
+            assertThat(period.totalIncome()).isPositive();
+            assertThat(period.totalExpense()).isPositive();
+        }
+    }
 
     @Test
     void hostedVisitorsHaveIndependentWritableLedgersAndOnlyExpiredDemosArePurged() throws Exception {

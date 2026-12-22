@@ -6,7 +6,9 @@ import { formatCurrency } from '@/lib/utils';
 import type { FinancialAccount, FinancialSummary } from '@/types/finance';
 import { PaperArt, Skeleton, Switcher } from '@/components/Elements';
 
-const palette = ['#4169df', '#16a491', '#efad50', '#9173db', '#d7657c', '#7b91a7'];
+const palette = ['#4169df', '#16a491', '#efad50', '#9173db', '#d7657c', '#7b91a7'].map(
+  (color, i) => `var(--slice-${i + 1}, ${color})`,
+);
 export function Allocation({
   month,
   summary,
@@ -85,7 +87,7 @@ export function Allocation({
                         className="h-full rounded"
                         style={{
                           width: (sum ? (100 * Math.abs(a.currentBalance)) / sum : 0) + '%',
-                          background: palette[i % 6],
+                          background: palette[i % palette.length],
                         }}
                       />
                     </div>
@@ -126,7 +128,7 @@ export function Allocation({
                       cy="60"
                       r="51"
                       fill="none"
-                      stroke={palette[i % 6]}
+                      stroke={palette[i % palette.length]}
                       strokeWidth="13"
                       strokeDasharray={pct + ' 100'}
                       strokeDashoffset={-start}
@@ -146,7 +148,7 @@ export function Allocation({
           </div>
           {rows.slice(0, expanded ? rows.length : 4).map((r, i) => (
             <Link key={r.id} to={href(r.id)} className="slice">
-              <i style={{ background: palette[i % 6] }} />
+              <i style={{ background: palette[i % palette.length] }} />
               <span>{r.name}</span>
               <small>{((r.value * 100) / total).toFixed(1)}%</small>
               <b>{formatCurrency(r.value, currency)}</b>

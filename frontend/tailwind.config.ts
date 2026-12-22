@@ -34,6 +34,7 @@ const surface = tone('surface', colors.white);
 const borders = {
   ...themedShades(neutralPalette, [100, 200, 300], (_, shade) => neutral[shade]),
   ...themedShades(accents, [100, 200, 300], name => `border-${name}`),
+  'blue-600': tone('primary', colors.blue[600]),
 };
 
 const config: Config = {

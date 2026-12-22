@@ -16,17 +16,17 @@
   }
 
   :root[data-theme="dark"] {
-    --canvas: 10 14 22;
-    --surface: 20 26 38;
-    --surface-muted: 27 35 50;
-    --surface-hover: 37 47 65;
-    --border: 45 56 75;
-    --border-strong: 70 85 110;
-    --text-primary: 244 247 255;
-    --text-secondary: 198 209 226;
-    --text-muted: 161 177 201;
-    --surface-blue: 28 49 83;
-    --surface-indigo: 38 46 86;
+    --canvas: 14 14 18;
+    --surface: 26 26 33;
+    --surface-muted: 32 32 41;
+    --surface-hover: 41 41 53;
+    --border: 46 46 57;
+    --border-strong: 74 74 90;
+    --text-primary: 247 247 251;
+    --text-secondary: 204 203 217;
+    --text-muted: 170 170 189;
+    --surface-blue: 47 41 71;
+    --surface-indigo: 49 42 77;
     --surface-amber: 67 47 26;
     --surface-orange: 66 45 31;
     --surface-emerald: 23 55 50;
@@ -34,7 +34,7 @@
     --surface-rose: 68 36 54;
     --surface-purple: 52 39 78;
     --surface-violet: 48 39 82;
-    --border-blue: 67 102 153;
+    --border-blue: 102 86 161;
     --border-indigo: 82 92 150;
     --border-amber: 133 99 58;
     --border-orange: 136 91 58;
@@ -43,8 +43,8 @@
     --border-rose: 140 75 101;
     --border-purple: 106 80 149;
     --border-violet: 102 81 151;
-    --text-blue: 153 199 255;
-    --text-indigo: 181 190 255;
+    --text-blue: 194 179 255;
+    --text-indigo: 202 190 255;
     --text-amber: 255 207 121;
     --text-orange: 255 192 142;
     --text-emerald: 95 231 187;
@@ -52,7 +52,7 @@
     --text-rose: 255 147 166;
     --text-purple: 216 180 254;
     --text-violet: 203 185 255;
-    --chart-blue: #80adff;
+    --chart-blue: #ac97ff;
     --chart-cyan: #51d5eb;
     --chart-violet: #c09aff;
     --chart-teal: #55dcb7;
@@ -228,15 +228,14 @@
 [data-theme="dark"] .workspace-nav-link[aria-current="page"]::before {
   background: var(--chart-blue);
 }
-[data-theme="dark"] :is(.brand-mark, .action-primary:not(:disabled)) {
+[data-theme="dark"] .brand-mark {
   background: linear-gradient(150deg, #3265db, #414ec5);
   border-color: #6386ef;
   box-shadow: inset 0 1px 0 #ffffff20;
 }
-[data-theme="dark"] .action-primary:not(:disabled):hover { filter: brightness(1.09); }
 [data-theme="dark"] .theme-select-icon { background: #253958; color: #b7d9ff; }
 
-[data-theme="dark"] :is(.dashboard-hero, .account-overview, .auth-panel) {
+[data-theme="dark"] :is(.dashboard-hero, .account-overview) {
   background: radial-gradient(ellipse at 100% 12%, #0c847f66, transparent 47%),
     linear-gradient(117deg, #142341, #203974 70%, #153856);
 }
@@ -252,28 +251,25 @@
 [data-theme="dark"] :is(.dashboard-panel, .metric-card, .workspace-content .rounded-2xl.bg-white.border) {
   box-shadow: var(--panel-shadow);
 }
-[data-theme="dark"] .metric-card {
-  background-image: linear-gradient(140deg, #ffffff04, transparent 62%);
-}
 [data-theme="dark"] :is(input:not([type=checkbox],[type=radio],[type=range],[type=submit]), textarea, select):not(.opacity-0) {
   color: rgb(var(--text-primary));
 }
 [data-theme="dark"] :is(input, select, textarea).bg-white,
 [data-theme="dark"] .copilot-composer {
-  background-color: #0e1521;
+  background-color: var(--chrome);
 }
 [data-theme="dark"] option { background: rgb(var(--surface)); color: rgb(var(--text-primary)); }
 [data-theme="dark"] .copilot-chat :is(fieldset, details) button:not(:disabled):hover {
-  background-color: #203554;
-  border-color: #638fd5;
+  background-color: var(--wash);
+  border-color: var(--blue);
 }
 [data-theme="dark"] .copilot-chat [aria-pressed="true"] {
-  color: #d8eaff;
-  background-color: #254571;
+  color: var(--blue);
+  background-color: var(--wash);
 }
 [data-theme="dark"] .copilot-chat article > div { font-variant-numeric: tabular-nums; }
 [data-theme="dark"] [data-spending-bar] {
-  background: linear-gradient(#80adff, #4676df);
+  background: linear-gradient(#ac97ff, #7662db);
 }
 [data-theme="dark"] :is(button:hover, button[aria-pressed="true"]) [data-spending-bar] {
   background: linear-gradient(#8cebd9, #27abac);
