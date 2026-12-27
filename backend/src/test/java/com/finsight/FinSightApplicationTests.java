@@ -437,6 +437,18 @@ class FinSightApplicationTests {
                 .contains("INR 170", "INR 125", "+45 INR", "Metro Grocery")
                 .doesNotContain("600", "999");
         verify(copilotModel).respond(anyMap());
+
+        var stream = mvc.perform(post("/api/v1/copilot/chat").param("stream", "true")
+                        .header("Authorization", "Bearer " + owner)
+                        .contentType("application/json").content(json.writeValueAsBytes(payload)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(stream.getContentType()).startsWith("application/x-ndjson");
+        var lines = stream.getContentAsString().lines().toList();
+        assertThat(lines).hasSize(3);
+        assertThat(json.readTree(lines.get(0)).path("stage").asText()).isEqualTo("provider");
+        assertThat(json.readTree(lines.get(1)).path("stage").asText()).isEqualTo("records");
+        assertThat(json.readTree(lines.get(2)).path("data")).isEqualTo(json.readTree(response).path("data"));
+        verify(copilotModel, org.mockito.Mockito.times(2)).respond(anyMap());
     }
 
     @Test

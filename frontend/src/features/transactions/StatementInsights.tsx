@@ -1,3 +1,5 @@
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   fraction,
@@ -368,7 +370,7 @@ export function StatementInsights({ tab, rows, currency, filters, update }: Prop
           {days.size > 1 && (
             <>
               <h5 className="my-2 font-semibold">Entries by active day</h5>
-              <div className="flex max-h-48 flex-wrap gap-1 overflow-auto">
+              <ChartArea className="flex max-h-48 flex-wrap gap-1 overflow-auto">
                 {[...days]
                   .sort()
                   .slice(dayOffset * 60, dayOffset * 60 + 60)
@@ -377,7 +379,7 @@ export function StatementInsights({ tab, rows, currency, filters, update }: Prop
                       type="button"
                       key={date}
                       aria-label={date + ' · ' + n + ' entries'}
-                      title={date + ' · ' + n + ' entries'}
+                      {...chartHint(date, { Entries: String(n) })}
                       onClick={() => update({ from: date, to: date })}
                       className="rounded-md bg-blue-600 px-2 py-2 text-xs text-white"
                       style={{
@@ -387,7 +389,7 @@ export function StatementInsights({ tab, rows, currency, filters, update }: Prop
                       {date.slice(5)} · {n}
                     </button>
                   ))}
-              </div>
+              </ChartArea>
             </>
           )}
           {dayKeys.length > 60 && (
@@ -473,7 +475,7 @@ export function StatementInsights({ tab, rows, currency, filters, update }: Prop
               return (
                 <div className="my-3" key={month}>
                   <strong>{month}</strong>
-                  <div className="my-2 flex h-3 overflow-hidden rounded-full">
+                  <ChartArea className="my-2 flex h-3 overflow-hidden rounded-full">
                     {[...groups].map(([group, v]) => (
                       <button
                         key={group}
@@ -486,11 +488,11 @@ export function StatementInsights({ tab, rows, currency, filters, update }: Prop
                             ' 60% 50%)',
                         }}
                         aria-label={group + ' ' + cash(v)}
-                        title={group + ' ' + cash(v)}
+                        {...chartHint(group, { [month]: cash(v), Share: percentage(v, total) + '%' })}
                         onClick={() => update({ month, group, direction: 'DEBIT' })}
                       />
                     ))}
-                  </div>
+                  </ChartArea>
                   {[...groups].map(([group, v]) => (
                     <button
                       type="button"

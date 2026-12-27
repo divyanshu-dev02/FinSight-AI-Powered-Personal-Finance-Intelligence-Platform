@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { Landmark, CreditCard, Wallet, Banknote, Receipt, Folder, Eye, EyeOff } from 'lucide-react';
 import { archivedInclusiveAccountsQuery } from './accountQueries';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -106,12 +108,12 @@ export function AccountsPage() {
 
   const getAccountTypeLabel = (type: AccountType) => {
     switch (type) {
-      case 'BANK_ACCOUNT': return { label: 'Bank Account', icon: '🏛️' };
-      case 'CREDIT_CARD': return { label: 'Credit Card', icon: '💳' };
-      case 'DIGITAL_WALLET': return { label: 'Digital Wallet', icon: '📱' };
-      case 'CASH': return { label: 'Cash', icon: '💵' };
-      case 'LOAN': return { label: 'Loan / Liability', icon: '📝' };
-      default: return { label: 'Other', icon: '📁' };
+      case 'BANK_ACCOUNT': return { label: 'Bank Account', icon: <Landmark size={15} aria-hidden/> };
+      case 'CREDIT_CARD': return { label: 'Credit Card', icon: <CreditCard size={15} aria-hidden/> };
+      case 'DIGITAL_WALLET': return { label: 'Digital Wallet', icon: <Wallet size={15} aria-hidden/> };
+      case 'CASH': return { label: 'Cash', icon: <Banknote size={15} aria-hidden/> };
+      case 'LOAN': return { label: 'Loan / Liability', icon: <Receipt size={15} aria-hidden/> };
+      default: return { label: 'Other', icon: <Folder size={15} aria-hidden/> };
     }
   };
 
@@ -119,6 +121,8 @@ export function AccountsPage() {
   const archivedAccounts = allAccounts?.filter((a) => !a.active) || [];
   const currentList = activeTab === 'ACTIVE' ? activeAccounts : archivedAccounts;
 
+  const [hidden, setHidden] = useState(false);
+  const showAmount = (n: number, currency: string) => hidden ? "••••••" : formatCurrency(n,currency);
   const currencies=[...new Set(activeAccounts.map(a=>a.currency))].sort();
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -130,6 +134,10 @@ export function AccountsPage() {
             Active balances are grouped by currency. Liabilities reduce your net balance.
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button type="button" className="action-button action-secondary" onClick={()=>setHidden(!hidden)}>
+          {hidden ? <Eye size={16}/> : <EyeOff size={16}/>}{hidden ? 'Show balances' : 'Hide balances'}
+        </button>
         <button
           onClick={() => {
             reset();
@@ -140,7 +148,7 @@ export function AccountsPage() {
         >
           <span>+</span>
           <span>Add Account</span>
-        </button>
+        </button></div>
       </div>
 
       <div className="account-summary">
@@ -149,8 +157,8 @@ export function AccountsPage() {
           const assets=group.reduce((v,a)=>v+(a.type==='LOAN'?0:Math.max(a.currentBalance,0)),0);
           const debt=group.reduce((v,a)=>v+(a.type==='LOAN'?Math.abs(a.currentBalance):Math.max(-a.currentBalance,0)),0);
           return <section key={unit} className="surface"><h2>{unit} · Net balance</h2>
-           <b>{formatCurrency(assets-debt,unit)}</b>
-           <div className="split muted"><span>Assets {formatCurrency(assets,unit)}</span><span>Liabilities {formatCurrency(debt,unit)}</span></div>
+           <b>{showAmount(assets-debt,unit)}</b>
+           <div className="split muted"><span>Assets {showAmount(assets,unit)}</span><span>Liabilities {showAmount(debt,unit)}</span></div>
           </section>
         })}
         {!currencies.length&&!isLoading&&!isError&&<div className="surface split"><PaperArt/><p>Add a financial account to start tracking payments.</p></div>}
@@ -199,7 +207,7 @@ export function AccountsPage() {
             return (
               <div
                 key={acc.id}
-                className={`relative overflow-hidden rounded-2xl bg-white p-5 shadow-xs border flex flex-col justify-between transition-all hover:shadow-md ${
+                className={`wallet-account relative overflow-hidden rounded-2xl bg-white p-5 shadow-xs border flex flex-col justify-between ${
                   acc.active
                     ? isLoan
                       ? 'border-amber-200 bg-amber-50/20'
@@ -233,12 +241,12 @@ export function AccountsPage() {
                     </div>
                   </div>
 
-                  <h3 className="mt-3 text-lg font-bold text-gray-900">{acc.name}</h3>
+                  <h3 className="mt-3 text-lg font-bold text-gray-900">{acc.active ? <Link to={'/transactions?accountId='+acc.id}>{acc.name} ↗</Link> : acc.name}</h3>
                   <p className={`mt-2 text-2xl font-black ${isLoan ? 'text-red-600' : 'text-gray-900'}`}>
-                    {formatCurrency(isLoan?-Math.abs(acc.currentBalance):acc.currentBalance, acc.currency)}
+                    {showAmount(isLoan?-Math.abs(acc.currentBalance):acc.currentBalance, acc.currency)}
                   </p>
                   <p className="text-xs text-gray-400 mt-1">
-                    Opening: {formatCurrency(acc.openingBalance, acc.currency)}
+                    Opening: {showAmount(acc.openingBalance, acc.currency)}
                   </p>
                 </div>
 

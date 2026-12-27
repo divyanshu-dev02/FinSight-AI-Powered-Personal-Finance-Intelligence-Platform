@@ -104,12 +104,25 @@ export function CopilotPage() {
         {data && question === questions[1] && (
           currencies.length ? (
             <ul className="space-y-2">
-              {currencies.map(currency => (
-                <li key={currency}>
-                  {currency} · {data.previousMonth}: {formatCurrency(data.previous.find(total => total.currency === currency)?.amount ?? 0, currency)}
-                  {' → '}{month}: {formatCurrency(data.current.find(total => total.currency === currency)?.amount ?? 0, currency)}
-                </li>
-              ))}
+              {currencies.map(currency => {
+                const periods = [
+                  { label: data.previousMonth, amount: data.previous.find(t => t.currency === currency)?.amount ?? 0,
+                    start: data.periods?.previousStart, end: data.periods?.previousEnd },
+                  { label: data.month, amount: data.current.find(t => t.currency === currency)?.amount ?? 0,
+                    start: data.periods?.currentStart, end: data.periods?.currentEnd },
+                ];
+                const peak = Math.max(...periods.map(t => t.amount));
+                return <li key={currency} aria-label={currency}>
+                  {periods.map(({label, amount, start, end}) => {
+                    const params = new URLSearchParams({currency, ...(start && end
+                      ? {spendingStart:start, spendingEnd:end} : {spendingMonth:label})});
+                    return <Link key={label} className="compare-link" to={'/transactions?' + params}>
+                      {label} · {formatCurrency(amount, currency)} {currency} ↗
+                      <span aria-hidden><i style={{width: (peak > 0 ? amount/peak*100 : 0) + '%'}}/></span>
+                    </Link>;
+                  })}
+                </li>;
+              })}
             </ul>
           ) : <p>No posted expenses in either month.</p>
         )}

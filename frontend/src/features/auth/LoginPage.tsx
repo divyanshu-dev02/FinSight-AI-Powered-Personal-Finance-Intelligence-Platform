@@ -9,6 +9,12 @@ import { LoadingSpinner } from '@/components/LoadingSpinner';
 
 type LoginFormData = {email:string;password:string};
 
+// Start loading the workspace code while authentication is in flight.
+// No queries or user data are requested until the protected route mounts.
+function prepareWorkspace() {
+  void Promise.allSettled([import('@/app/AppLayout'), import('@/features/dashboard/DashboardPage')]);
+}
+
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
   const navigate = useNavigate();
@@ -53,6 +59,7 @@ export function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     setErrorMessage(null);
     try {
+      prepareWorkspace();
       await login(data.email, data.password);
       navigate('/dashboard');
     } catch (err: unknown) {
@@ -69,6 +76,7 @@ export function LoginPage() {
     setErrorMessage(null);
     setDemoPending(true);
     try {
+      prepareWorkspace();
       await loginDemo();
       navigate('/dashboard');
     } catch {

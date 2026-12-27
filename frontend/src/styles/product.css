@@ -42,20 +42,17 @@
   --line: rgb(var(--border));
   --blue: rgb(var(--text-blue));
   --wash: rgb(var(--surface-blue));
-  --primary: #bca9ff;
-  --in: #59dfb4;
-  --out: #ff8e9d;
-  --bar-in: #5adbb6;
-  --bar-out: #af96ff;
-  --chrome: #141419;
-  --sky-glow: #1e1a2d;
-  --sea-glow: #191725;
-  --lift: inset 0 1px #ffffff04, 0 4px 14px -8px #0006;
-  --panel-shadow: var(--lift);
-  --ocean:
-    linear-gradient(115deg, #30275e, #33256866),
-    url('/tide.svg') center / 100% 100% no-repeat,
-    radial-gradient(ellipse at 105% 100%, #7067b6, transparent 65%), #473681;
+  --in: rgb(var(--text-emerald));
+  --out: rgb(var(--text-rose));
+  --bar-in: var(--in);
+  --bar-out: var(--alert);
+  --chart-progress: var(--chart-blue);
+  --chrome: #0d0d0d;
+  --sky-glow: transparent;
+  --sea-glow: transparent;
+  --lift: none;
+  --panel-shadow: none;
+  --ocean: rgb(var(--surface-muted));
 }
 html:root,
 body,
@@ -107,16 +104,13 @@ body {
   background: #173fae;
 }
 [data-theme='dark'] .action-primary {
-  background: var(--primary);
-  border-color: #cabaff;
-  color: #21183e;
-  box-shadow: inset 0 1px #ffffff40, 0 2px 6px #0002;
+  background: var(--action);
+  border-color: transparent;
+  color: white;
+  box-shadow: none;
 }
 [data-theme='dark'] .action-primary:not(:disabled):hover {
-  background: #cebeff;
-}
-[data-theme='dark'] :is(.brand img, .paper-art) {
-  filter: hue-rotate(28deg) brightness(1.22);
+  background: #6951d4;
 }
 .brand {
   letter-spacing: -0.055em;
@@ -419,10 +413,7 @@ body:has(dialog[open]) {
   overflow: hidden;
 }
 [data-theme='dark'] .auth-panel {
-  background: linear-gradient(#18162b, #211d45 58%);
-}
-[data-theme='dark'] .auth-panel .horizon {
-  content: url('/moonrise.svg');
+  background: var(--ocean);
 }
 .auth-panel:after {
   display: none;
@@ -647,13 +638,6 @@ body:has(dialog[open]) {
   background: var(--ocean);
   border-color: #ffffff10;
 }
-/* Keep the moon round and the brightest part away from the amount. */
-[data-theme='dark'] .metric-card:first-child {
-  background:
-    linear-gradient(100deg, #322767 8%, #322767eb 47%, #302567a3 67%, #23194624 84%),
-    url('/moonrise.svg') 86% 57% / cover no-repeat #322767;
-  text-shadow: 0 1px 4px #181036cc;
-}
 .frame .metric-card:first-child :is(dd, dt) {
   background: transparent;
 }
@@ -772,7 +756,7 @@ body:has(dialog[open]) {
 .flow-bars i {
   background: var(--bar-in);
 }
-.flow-legend span:last-child i,
+.flow-legend span + span i,
 .flow-bars i + i {
   background: var(--bar-out);
 }
@@ -876,12 +860,12 @@ body:has(dialog[open]) {
   color: var(--blue);
 }
 [data-theme='dark'] .allocation {
-  --slice-1: var(--bar-out);
-  --slice-2: var(--bar-in);
-  --slice-3: #ffc177;
-  --slice-4: #81b4ff;
-  --slice-5: #f18aa9;
-  --slice-6: #9b9db6;
+  --slice-1: var(--chart-violet);
+  --slice-2: var(--chart-cyan);
+  --slice-3: var(--chart-blue);
+  --slice-4: var(--chart-amber);
+  --slice-5: var(--chart-teal);
+  --slice-6: var(--chart-other);
 }
 .wheel {
   width: 158px;
@@ -896,7 +880,7 @@ body:has(dialog[open]) {
   pointer-events: visibleStroke;
 }
 .wheel circle:hover {
-  stroke-width: 16;
+  filter: brightness(1.08);
 }
 .wheel div {
   position: absolute;
@@ -1406,7 +1390,7 @@ body:has(dialog[open]) {
 }
 
 .frame progress {
-  --progress-color: var(--bar-out);
+  --progress-color: var(--chart-progress, var(--bar-out));
   appearance: none;
   overflow: hidden;
   border: 0;
@@ -1455,9 +1439,9 @@ body:has(dialog[open]) {
   color: white;
 }
 [data-theme='dark'] .rail .rail-item[aria-current='page'] {
-  background: linear-gradient(105deg, #393052, #2a253c);
-  color: #e5ddff;
-  box-shadow: none;
+  background: linear-gradient(110deg, #342055, #201931);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px #a855f73b;
 }
 [data-theme='dark'] .rail-item[aria-current='page'] svg {
   color: var(--blue);
@@ -1481,9 +1465,9 @@ body:has(dialog[open]) {
   box-shadow: 0 0 0 1px #8dc1e94d;
 }
 [data-theme='dark'] .profile span:not(.sr-only) {
-  background: #3d355d;
-  color: #dfd6ff;
-  box-shadow: inset 0 0 0 1px #ffffff12;
+  background: rgb(var(--surface-hover));
+  color: var(--ink);
+  box-shadow: none;
 }
 .theme-select {
   background: var(--base);
@@ -1568,20 +1552,16 @@ body:has(dialog[open]) {
 .frame .metric-icon {
   border-radius: 11px;
 }
-[data-theme='dark'] .metric-card .metric-orange {
-  background: #40272f;
-  color: var(--out);
-}
-[data-theme='dark'] .metric-card dt {
+[data-theme='dark'] .frame .metric-card dt,
+[data-theme='dark'] .account-summary .surface:first-child h2 {
   color: rgb(var(--text-secondary));
 }
-[data-theme='dark'] .metric-card:first-child dt {
-  color: white;
+[data-theme='dark'] .frame .metric-card:first-child .metric-detail,
+[data-theme='dark'] .account-summary .surface:first-child .muted {
+  color: var(--muted);
 }
-[data-theme='dark'] .metric-change:is(.amount-positive, .amount-negative) {
-  background: color-mix(in srgb, currentColor 10%, transparent);
-  padding: 2px 5px;
-  border-radius: 5px;
+[data-theme='dark'] .frame .metric-value span {
+  color: var(--ink);
 }
 .frame .metric-value {
   font-weight: 700;
@@ -1594,12 +1574,14 @@ body:has(dialog[open]) {
     0 1px 4px #182e591a,
     inset 0 0 0 1px var(--line);
 }
-[data-theme='dark'] .frame .switcher button[aria-pressed='true'] {
-  background: var(--wash);
-  box-shadow: none;
+[data-theme='dark'] .flow-bars i {
+  background: var(--bar-in);
+}
+[data-theme='dark'] .flow-bars i + i {
+  background: var(--bar-out);
 }
 [data-theme='dark'] .flow-bars button[aria-pressed='true'] {
-  background: linear-gradient(transparent, #aa92ff16);
+  background: rgb(var(--surface-muted));
 }
 [data-theme='dark'] .flow-reading {
   border-top: 1px solid var(--line);
@@ -1766,10 +1748,10 @@ body:has(dialog[open]) {
   --tone: #7845ce;
 }
 [data-theme='dark'] .plan-symbol.apricot {
-  --tone: #ffb163;
+  --tone: rgb(var(--text-amber));
 }
 [data-theme='dark'] .plan-symbol.lilac {
-  --tone: #c5a4ff;
+  --tone: rgb(var(--text-violet));
 }
 .plan-edit {
   color: var(--muted);
@@ -1862,6 +1844,12 @@ body:has(dialog[open]) {
 }
 .goal-list > li:nth-child(even) .goal-ring {
   color: var(--in);
+}
+[data-theme='dark'] .plan-grid .goal-list .goal-ring {
+  color: var(--ink);
+}
+[data-theme='dark'] .plan-grid .goal-list .goal-ring svg {
+  color: var(--savings);
 }
 .plan-commitments .plan-list {
   display: grid;

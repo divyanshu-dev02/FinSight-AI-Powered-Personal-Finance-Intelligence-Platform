@@ -94,8 +94,18 @@ it('filters the complete preview before paging, checks balances and prints witho
     fireEvent.click(screen.getByRole('button', { name: 'Parse & Preview Statement' }));
     fireEvent.click(await screen.findByRole('button',{name:'Transactions'}));
     expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Quick scan/));
+    const index = screen.getByRole('listbox', {name: 'Find a statement row'});
+    expect(index.querySelectorAll('[role=option]').length).toBeLessThan(26);
+    fireEvent.keyDown(index, {key: 'End'});
+    expect(index.querySelector('[aria-selected=true]')).toHaveTextContent('Corner Chai');
+    fireEvent.keyDown(index, {key: 'Enter'});
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Category for row 26')).toBeInTheDocument();
     expect((post.mock.calls[0]?.[1] as FormData).get('includeAllRows')).toBe('true');
     fireEvent.change(screen.getByLabelText('Search payments'), { target: { value: 'chai' } });
+    expect(screen.getByRole('button', {name:'Print / Save PDF'})).toBeDisabled();
+    expect(await screen.findByText(/Payment history · 1 row/)).toBeInTheDocument();
     expect(await screen.findByLabelText('Category for row 26')).toBeInTheDocument();
     expect(screen.queryByLabelText('Category for row 1')).not.toBeInTheDocument();
     expect(screen.getByText(/Ready to import 26 of 26/)).toBeInTheDocument();

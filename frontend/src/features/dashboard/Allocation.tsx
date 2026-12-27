@@ -1,3 +1,5 @@
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -25,6 +27,15 @@ export function Allocation({
     queryFn: async ({ signal }) =>
       (await api.get<ApiResponse<FinancialAccount[]>>('/accounts', { signal })).data.data,
   });
+  const totals = new Map<string, number>();
+  if (view === 'Accounts') {
+    for (const account of accounts.data ?? []) {
+      totals.set(
+        account.currency,
+        (totals.get(account.currency) ?? 0) + Math.abs(account.currentBalance),
+      );
+    }
+  }
   const groups = summary?.categoryBreakdown ?? [];
   const total = summary?.totalExpense ?? 0;
   const remainder = Math.max(0, total - groups.reduce((t, g) => t + g.totalSpent, 0));
@@ -73,9 +84,7 @@ export function Allocation({
           ) : (
             <div className="distribution">
               {accounts.data.map((a, i) => {
-                const sum = accounts.data
-                  .filter((x) => a.currency === x.currency)
-                  .reduce((t, x) => t + Math.abs(x.currentBalance), 0);
+                const sum = totals.get(a.currency) ?? 0;
                 return (
                   <Link key={a.id} to={'/transactions?accountId=' + a.id} className="block mb-4">
                     <div className="split">
@@ -114,15 +123,19 @@ export function Allocation({
         </div>
       ) : (
         <>
-          <div className="wheel">
+          <ChartArea className="wheel">
             <svg viewBox="0 0 120 120" aria-hidden="true">
               {rows.map((r, i) => {
                 const pct = (r.value / total) * 100,
                   start = running;
                 running += pct;
                 return (
-                  <Link key={r.id} to={href(r.id)} tabIndex={-1}>
+                  <Link key={r.id} to={href(r.id)} tabIndex={-1} aria-label={r.name}>
                     <circle
+                      {...chartHint(r.name, {
+                        Spent: formatCurrency(r.value, currency),
+                        Share: pct.toFixed(1) + '%',
+                      })}
                       pathLength="100"
                       cx="60"
                       cy="60"
@@ -132,11 +145,7 @@ export function Allocation({
                       strokeWidth="13"
                       strokeDasharray={pct + ' 100'}
                       strokeDashoffset={-start}
-                    >
-                      <title>
-                        {r.name} · {formatCurrency(r.value, currency)}
-                      </title>
-                    </circle>
+                    />
                   </Link>
                 );
               })}
@@ -145,7 +154,7 @@ export function Allocation({
               <b>{rows.length}</b>
               <small>{rows.length === 1 ? 'Category' : 'Categories'}</small>
             </div>
-          </div>
+          </ChartArea>
           {rows.slice(0, expanded ? rows.length : 4).map((r, i) => (
             <Link key={r.id} to={href(r.id)} className="slice">
               <i style={{ background: palette[i % palette.length] }} />

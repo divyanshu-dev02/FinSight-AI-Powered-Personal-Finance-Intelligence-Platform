@@ -7,6 +7,11 @@ import { AuthProvider } from '@/features/auth/AuthContext';
 import { App } from '@/app/App';
 import '@/styles/globals.css';
 import '@/styles/product.css';
+import '@/styles/depth.css';
+import { watchQuality } from './lib/quality';
+
+const stopQuality = watchQuality();
+if (import.meta.hot) import.meta.hot.dispose(stopQuality);
 
 const queryClient = new QueryClient({
   defaultOptions: {

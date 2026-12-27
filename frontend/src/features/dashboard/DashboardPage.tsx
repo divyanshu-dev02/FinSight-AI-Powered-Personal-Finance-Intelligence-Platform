@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays,
-  ChevronLeft, ChevronRight, ScanLine, ReceiptText, Target, Wallet,
+  ChevronLeft, ChevronRight, ScanLine, ReceiptText, Target, Wallet, Utensils, ShoppingBag, House, ShoppingCart, Car, Zap,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
@@ -11,11 +11,17 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { PlanningSnapshot } from '@/features/planning/PlanningSnapshot';
 import { api, ApiResponse } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { MetricTrend } from './FlowPlot';
 import { CashFlow } from './CashFlow';
 import { Allocation } from './Allocation';
 import { FinancialSummary, Transaction } from '@/types/finance';
 import { SpendingBrief } from './SpendingBrief';
 import { SpendingTrend } from './SpendingTrend';
+
+const categoryIcons = new Map<string, typeof ReceiptText>([
+  ['Rent & Housing', House], ['Shopping', ShoppingBag], ['Groceries', ShoppingCart],
+  ['Dining Out', Utensils], ['Transportation', Car], ['Utilities', Zap],
+]);
 
 function monthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -91,8 +97,12 @@ export function DashboardPage() {
             const sign = key === 'totalIncome' && value && value > 0 ? '+' : key === 'totalExpense' && value && value > 0 ? '−' : '';
             const favorableChange = key === 'totalExpense' ? (change ?? 0) < 0 : (change ?? 0) > 0;
             return (
-              <div className="metric-card" key={key}>
-                <dt><span className={`metric-icon ${tone}`}><Icon size={18} aria-hidden="true" /></span>{label}</dt>
+              <div className="metric-card" data-metric={key} key={key}>
+                <dt><span className={`metric-icon ${tone}`}><Icon size={18} aria-hidden="true" /></span>{label}
+                  {(key === 'totalIncome' || key === 'totalExpense') &&
+                    <MetricTrend month={month} userId={user?.id} currency={currency}
+                      field={key === 'totalIncome' ? 'income' : 'expenses'} />}
+                </dt>
                 <dd className="metric-value"><span className={amountTone}>
                   {value == null ? '—' : key === 'savingsRatePercentage' ? `${value}%` : `${sign}${formatCurrency(value, currency)}`}
                 </span></dd>
@@ -128,7 +138,7 @@ export function DashboardPage() {
           : recent.data?.length ? (
             <ul className="recent-list">
               {recent.data.map(transaction => {
-                const Icon = transaction.isTransfer ? ArrowLeftRight : transaction.direction === 'CREDIT' ? ArrowDownLeft : ReceiptText;
+                const Icon = transaction.isTransfer ? ArrowLeftRight : transaction.direction === 'CREDIT' ? ArrowDownLeft : categoryIcons.get(transaction.categoryName ?? '') ?? ReceiptText;
                 return (
                   <li key={transaction.id}>
                     <span className={`metric-icon ${transaction.direction === 'CREDIT' && !transaction.isTransfer ? 'metric-green' : 'metric-blue'}`}><Icon size={17} aria-hidden="true" /></span>

@@ -13,6 +13,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { QualitySelect } from '@/components/QualitySelect';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import { Brand } from '@/components/Brand';
 import { Panel, Skeleton } from '@/components/Elements';
@@ -195,6 +196,7 @@ export function AppLayout() {
             <span>Appearance</span>
             <ThemeSelect />
           </div>
+          <QualitySelect />
           <button
             type="button"
             className="action-button action-secondary"

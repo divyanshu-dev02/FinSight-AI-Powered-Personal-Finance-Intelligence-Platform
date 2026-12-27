@@ -23,6 +23,11 @@ import java.time.ZoneId;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/v1/copilot")
@@ -33,7 +38,10 @@ public class CopilotController {
 
     private final CopilotAgent agent;
 
-    CopilotController(UserService users, TransactionRepository transactions, CopilotAgent agent) {
+    private final ObjectMapper json;
+
+    CopilotController(UserService users, TransactionRepository transactions, CopilotAgent agent, ObjectMapper json) {
+        this.json = json;
         this.users = users;
         this.transactions = transactions;
         this.agent = agent;
@@ -54,6 +62,42 @@ public class CopilotController {
     @PostMapping("/chat")
     ApiResponse<CopilotAgent.Answer> chat(@Valid @RequestBody CopilotAgent.Request request, Authentication authentication) {
         return ApiResponse.success(agent.answer(users.findEntityByEmail(authentication.getName()), request));
+    }
+
+    // Only send public stage codes. Tool inputs and unverified model tokens stay server-side.
+    // Keep the existing JSON contract and status codes until a provider call actually starts.
+    @PostMapping(value = "/chat", params = "stream=true")
+    void stream(@Valid @RequestBody CopilotAgent.Request request, Authentication authentication,
+                HttpServletResponse response) throws IOException {
+        var user = users.findEntityByEmail(authentication.getName());
+        response.setHeader("Cache-Control", "no-store");
+        try {
+            var answer = agent.answer(user, request, stage -> {
+                try {
+                    if (!response.isCommitted()) {
+                        response.setContentType("application/x-ndjson");
+                        response.setCharacterEncoding("UTF-8");
+                        response.setHeader("X-Accel-Buffering", "no");
+                    }
+                    event(response, Map.of("stage", stage));
+                } catch (IOException disconnected) {
+                    throw new UncheckedIOException(disconnected);
+                }
+            });
+            if (!response.isCommitted()) response.setContentType("application/json;charset=UTF-8");
+            event(response, ApiResponse.success(answer));
+        } catch (ResponseStatusException error) {
+            if (!response.isCommitted()) throw error;
+            event(response, Map.of("status", error.getStatusCode().value(),
+                    "retry", error.getHeaders().getFirst("Retry-After") == null ? "" : error.getHeaders().getFirst("Retry-After")));
+        } catch (UncheckedIOException disconnected) {
+            throw disconnected.getCause();
+        }
+    }
+
+    private void event(HttpServletResponse response, Object value) throws IOException {
+        response.getWriter().println(json.writeValueAsString(value));
+        response.flushBuffer();
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(ResponseStatusException.class)
