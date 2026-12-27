@@ -1,3 +1,5 @@
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowRight, ChartNoAxesColumnIncreasing, TrendingUp } from 'lucide-react';
@@ -128,6 +130,9 @@ export function SpendingTrend({ month, currency, userId }: { month: string; curr
   const step = chartStep(peak);
   const ceiling = step * 3;
   const dense = daily && buckets.length > 12;
+  const slotWidth = dense ? 26 : Math.max(48, ...buckets.map(entry =>
+    barLabel(chart === 'bars' ? entry.amount : entry.cumulative).length * 7 + 8
+  ));
   const rangeLabel = `${fullDate.format(day(displayedRange.start))} – ${fullDate.format(day(displayedRange.end))}`;
   const fullMonthSelected = !daily && active.start === `${active.key}-01` && active.end === lastDay(active.key);
   const rangeFilters = new URLSearchParams({ currency: activeCurrency, spendingStart: displayedRange.start, spendingEnd: displayedRange.end });
@@ -214,65 +219,73 @@ export function SpendingTrend({ month, currency, userId }: { month: string; curr
           </div>
           <Link className="panel-link" to={`/transactions?${rangeFilters}`}>View range transactions <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
-        <div className="mt-4 overflow-x-auto pb-1">
-          <div className="relative pl-12 pt-6" style={{ minWidth: `${48 + buckets.length * (dense ? 16 : 48)}px` }}>
-            {peak === 0 && (
-              <p className="pointer-events-none absolute inset-x-12 top-16 z-10 mx-auto w-fit rounded-md bg-white px-2 py-1 text-center text-sm text-slate-600">
-                No spending in {activeCurrency} for this range.
-              </p>
-            )}
-            <div className="pointer-events-none absolute inset-x-0 top-6 h-32 sm:h-40" aria-hidden="true">
-              {[3, 2, 1, 0].map(tick => (
-                <div key={tick} className="absolute inset-x-0 flex items-center gap-2"
-                  style={{ top: `${(3 - tick) / 3 * 100}%`, transform: 'translateY(-50%)' }}>
-                  <span className="w-10 shrink-0 text-right text-[10px] font-medium tabular-nums text-slate-500">
-                    {tick * step < 1 ? formatter.format(tick * step) : compact.format(tick * step)}
-                  </span>
-                  <span className={`h-px flex-1 ${tick === 0 ? 'bg-slate-300' : 'bg-slate-100'}`} />
-                </div>
-              ))}
-            </div>
-            <div className="relative grid" role="group" aria-label={chart === 'cumulative' ? 'Cumulative spending' : daily ? 'Daily spending' : 'Monthly spending'}
-              style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}>
-              {chart === 'cumulative' && peak > 0 && <CumulativeShape values={buckets.map(entry => entry.cumulative)} ceiling={ceiling} />}
-              {buckets.map((entry, index) => {
-                const selected = entry.key === active.key;
-                const labelDate = !dense || selected || index === 0 || index === buckets.length - 1 || index % 5 === 0;
-                const labelAmount = !dense || selected;
-                const amountLabel = `${formatter.format(entry.amount)} ${activeCurrency}`;
-                const pointLabel = chart === 'cumulative' ? `${amountLabel} spent, ${formatter.format(entry.cumulative)} running total` : amountLabel;
-                return (
-                  <button key={entry.key} type="button" aria-pressed={selected}
-                    title={`${entry.title} · ${pointLabel}`}
-                    className="group flex min-w-0 flex-col items-center rounded-md text-xs font-medium text-slate-600 focus-visible:z-10"
-                    onClick={() => setSelectedBucket(entry.key)}>
-                    <span className="sr-only">{entry.title}, {pointLabel}</span>
-                    <span className="relative block h-32 w-full sm:h-40" aria-hidden="true">
-                      {chart === 'cumulative' && entry.cumulative > 0 && (
-                        <span className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 bg-white motion-safe:transition-[bottom] motion-safe:duration-300 ${selected ? 'h-3 w-3 border-blue-800' : dense ? 'h-1.5 w-1.5 border-blue-600' : 'h-2 w-2 border-blue-600'}`}
-                          style={{ bottom: `${entry.cumulative / ceiling * 100}%` }}>
-                          {selected && <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-white px-1 text-[10px] font-semibold tabular-nums text-blue-900 sm:text-xs">
-                            {barLabel(entry.cumulative)}
-                          </span>}
-                        </span>
-                      )}
-                      {chart === 'bars' && entry.amount > 0 && (
-                        <span data-spending-bar className={`absolute bottom-0 left-1/2 w-[56%] max-w-14 -translate-x-1/2 rounded-t-md motion-safe:transition-[height,background-color] motion-safe:duration-300 ${selected ? 'bg-blue-700' : 'bg-blue-500 group-hover:bg-blue-600'}`}
-                          style={{ height: `${entry.amount / ceiling * 100}%` }}>
-                          {labelAmount && <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold tabular-nums text-slate-800 sm:text-xs">
-                            {barLabel(entry.amount)}
-                          </span>}
-                        </span>
-                      )}
-                    </span>
-                    <span className={`mt-2 min-h-6 rounded-md px-0.5 py-0.5 tabular-nums ${selected ? 'font-bold text-blue-800' : ''}`} aria-hidden="true">
-                      {labelDate ? entry.label : ''}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+        <div className="relative mt-4 flex items-start gap-2">
+          <div className="relative mt-6 h-32 shrink-0 sm:h-40" aria-hidden="true">
+            {[3, 2, 1, 0].map(tick => (
+              <div key={tick} className="relative h-0 text-right text-[10px] font-medium tabular-nums text-slate-500"
+                style={{ top: `${(3 - tick) / 3 * 100}%` }}>
+                <span className="block -translate-y-1/2 whitespace-nowrap">
+                  {tick * step < 1 ? formatter.format(tick * step) : compact.format(tick * step)}
+                </span>
+              </div>
+            ))}
           </div>
+          {peak === 0 && (
+            <p className="pointer-events-none absolute inset-x-5 top-16 z-10 mx-auto w-fit rounded-md bg-white px-2 py-1 text-center text-sm text-slate-600">
+              No spending in {activeCurrency} for this range.
+            </p>
+          )}
+          <ChartArea className="min-w-0 flex-1 overflow-x-auto pb-1">
+            <div className="relative pt-6" style={{ minWidth: `${buckets.length * slotWidth}px` }}>
+              <div className="pointer-events-none absolute inset-x-0 top-6 flex h-32 flex-col justify-between sm:h-40" aria-hidden="true">
+                {[3, 2, 1, 0].map(tick => (
+                  <span key={tick} className={`h-px ${tick === 0 ? 'bg-slate-300' : 'bg-slate-100'}`} />
+                ))}
+              </div>
+              <div className="relative grid" role="group" aria-label={chart === 'cumulative' ? 'Cumulative spending' : daily ? 'Daily spending' : 'Monthly spending'}
+                style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}>
+                {chart === 'cumulative' && peak > 0 && <CumulativeShape values={buckets.map(entry => entry.cumulative)} ceiling={ceiling} />}
+                {buckets.map((entry, index) => {
+                  const selected = entry.key === active.key;
+                  const labelDate = !dense || selected || index === buckets.length - 1 || (index % 5 === 0 && index < buckets.length - 2);
+                  const labelAmount = !dense;
+                  const amountLabel = `${formatter.format(entry.amount)} ${activeCurrency}`;
+                  const pointLabel = chart === 'cumulative' ? `${amountLabel} spent, ${formatter.format(entry.cumulative)} running total` : amountLabel;
+                  return (
+                    <button key={entry.key} type="button" aria-pressed={selected}
+                      {...chartHint(entry.title, chart === 'cumulative'
+                        ? { Spent: amountLabel, 'Running total': formatter.format(entry.cumulative) }
+                        : { Spent: amountLabel })}
+                      className="trend-button group flex min-w-0 flex-col items-center rounded-md text-xs font-medium text-slate-600 focus-visible:z-10"
+                      onClick={() => setSelectedBucket(entry.key)}>
+                      <span className="sr-only">{entry.title}, {pointLabel}</span>
+                      <span className="relative block h-32 w-full sm:h-40" aria-hidden="true">
+                        {chart === 'cumulative' && entry.cumulative > 0 && (
+                          <span className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 bg-white  ${selected ? 'h-3 w-3 border-blue-800' : dense ? 'h-1.5 w-1.5 border-blue-600' : 'h-2 w-2 border-blue-600'}`}
+                            style={{ bottom: `${entry.cumulative / ceiling * 100}%` }}>
+                            {selected && !dense && <span className={`absolute bottom-full mb-1 whitespace-nowrap rounded bg-white px-1 text-[10px] font-semibold tabular-nums text-blue-900 sm:text-xs left-1/2 -translate-x-1/2`}>
+                              {barLabel(entry.cumulative)}
+                            </span>}
+                          </span>
+                        )}
+                        {chart === 'bars' && entry.amount > 0 && (
+                          <span data-spending-bar className={`absolute bottom-0 left-1/2 w-[56%] max-w-14 -translate-x-1/2 rounded-t-md motion-safe:transition-colors motion-safe:duration-150 ${selected ? 'bg-blue-700' : 'bg-blue-500 group-hover:bg-blue-600'}`}
+                            style={{ height: `${entry.amount / ceiling * 100}%` }}>
+                            {labelAmount && <span className={`absolute bottom-full mb-1 whitespace-nowrap text-[10px] font-semibold tabular-nums text-slate-800 sm:text-xs left-1/2 -translate-x-1/2`}>
+                              {barLabel(entry.amount)}
+                            </span>}
+                          </span>
+                        )}
+                      </span>
+                      <span className={`mt-2 min-h-6 rounded-md px-0.5 py-0.5 tabular-nums ${selected ? 'font-bold text-blue-800' : ''}`} aria-hidden="true">
+                        {labelDate ? entry.label : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </ChartArea>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2.5">
           <p aria-live="polite" className="text-sm text-slate-700">

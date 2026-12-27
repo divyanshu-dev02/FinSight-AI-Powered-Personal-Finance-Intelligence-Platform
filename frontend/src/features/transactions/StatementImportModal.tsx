@@ -13,6 +13,7 @@ import type { CsvPreviewRow, Filters, RowReview } from './statementAnalysis';
 import { EditRow, RowDetails, RuleManager } from './StatementReview';
 import { StatementQuality, type Reconciliation } from './StatementInsights';
 import { demoStatement } from './demoStatement';
+import { StatementIndex } from './StatementIndex';
 import { StatementReport } from './StatementReport';
 
 interface CsvColumnMapping {
@@ -44,9 +45,10 @@ interface AnalysisJob { id: string; state: string; message?: string; preview?: C
 
 async function analyzeLargeFile(form: FormData, signal: AbortSignal, progress: (text: string) => void) {
   const base = '/transactions/import/jobs';
-  progress('Submitting for validation…');
-  const start = await api.post<ApiResponse<AnalysisJob>>(base, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  progress('Uploading statement…');
+  const start = await api.post<ApiResponse<AnalysisJob>>(base, form, { signal, headers: { 'Content-Type': 'multipart/form-data' } });
   const path = base + '/' + start.data.data.id;
+  progress('Uploaded · Waiting for validation…');
   const deadline = Date.now() + 130_000;
   let complete = false;
   try {
@@ -140,12 +142,12 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
 
   const { data: categories } = useQuery({
     queryKey: ['categories'],
-    queryFn: async () => (await api.get<ApiResponse<Category[]>>('/categories')).data.data,
+    queryFn: async ({signal}) => (await api.get<ApiResponse<Category[]>>('/categories', {signal})).data.data,
     enabled: isOpen && (step === 'PREVIEW' || !!selectedFile),
   });
   const history = useQuery({
     queryKey: ['statement-import-history'],
-    queryFn: async () => (await api.get<ApiResponse<ImportBatch[]>>('/transactions/imports')).data.data,
+    queryFn: async ({signal}) => (await api.get<ApiResponse<ImportBatch[]>>('/transactions/imports', {signal})).data.data,
     enabled: isOpen && step === 'HISTORY',
   });
   const pocket = temporaryDemo ? accounts?.find(item =>
@@ -202,23 +204,30 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
       formData.append('includeAllRows', 'true');
       const controller = new AbortController();
       scanAbort.current = controller;
+      requestAnimationFrame(() => document.getElementById('analysis-live')?.scrollIntoView?.({block: 'nearest'}));
       setScanProgress('Checking file…');
       if (fileFormat === 'PDF') {
         if (pdfPassword) formData.append('password', pdfPassword);
         setScanProgress('Checking PDF…');
         const { scanPdf } = await import('./scanPdf');
-        const pages = await scanPdf(selectedFile, pdfPassword, setScanProgress, controller.signal);
+        const pages = await scanPdf(selectedFile, pdfPassword, text => {
+          if (!controller.signal.aborted) setScanProgress(text);
+        }, controller.signal);
         if (controller.signal.aborted) throw new Error("Statement analysis cancelled.");
         if (pages) formData.append('scan', JSON.stringify(pages));
-        setScanProgress(pages ? 'Checking balances…' : 'Reading PDF pages…');
       }
 
       if (formData.has('scan') || selectedFile.size > 1024 * 1024)
         return analyzeLargeFile(formData, controller.signal, setScanProgress);
+      setScanProgress('Uploading statement…');
       const res = await api.post<ApiResponse<CsvPreviewResponse>>(
         '/transactions/import/preview',
         formData,
-        { signal: controller.signal, headers: { 'Content-Type': 'multipart/form-data' } }
+        { signal: controller.signal, headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: ({loaded,total}) => {
+            if (total && loaded === total && !controller.signal.aborted && controller === scanAbort.current)
+              setScanProgress('Uploaded · Waiting for validation…');
+          } }
       );
       return res.data.data;
     },
@@ -391,8 +400,10 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
 
         {step==='UPLOAD'&&<ol className="steps">{['Upload','Analyze','Review','Explore','Import (optional)'].map((item,i)=><li key={item} aria-current={i===(previewMutation.isPending?1:0)?'step':undefined}>{item}</li>)}</ol>}
         {accountsError&&<p className="notice notice-error" role="alert">Accounts unavailable. <button onClick={()=>void retryAccounts()}>Retry</button></p>}
-        {previewMutation.isPending && <div role="status" className="notice"><LoadingSpinner/>{scanProgress || 'Reading statement…'}
-          <button className="mt-3 text-sm text-blue-700 underline" type="button" onClick={() => {
+        {previewMutation.isPending && <div id="analysis-live" role="status" className="notice flex-col !items-start sm:flex-row sm:!items-center">
+          <div className="flex items-center gap-3"><LoadingSpinner/><strong>{scanProgress || 'Reading statement…'}</strong></div>
+          <p className="flex-1 text-sm">Review categories and balances before saving. Leaving this page stops the preview.</p>
+          <button className="min-h-11 text-sm font-semibold underline" type="button" onClick={() => {
             scanAbort.current?.abort(); setScanProgress('Stopping analysis…');
           }}>Cancel analysis</button></div>}
         {errorMessage && (
@@ -545,10 +556,9 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
                 type="button"
                 disabled={!selectedFile || !account || fileFormat === 'UNKNOWN' || previewMutation.isPending}
                 onClick={() => previewMutation.mutate()}
-                className="action-button action-primary" aria-live="polite"
+                className="action-button action-primary"
               >
-                {previewMutation.isPending ? <LoadingSpinner size="sm" className="mr-2 border-white" /> : null}
-                {previewMutation.isPending ? (scanProgress || 'Checking file…') : 'Parse & Preview Statement'}
+                {previewMutation.isPending ? 'Analysis in progress' : 'Parse & Preview Statement'}
               </button>
             </div>
           </fieldset>
@@ -598,7 +608,7 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
               {balanceCheck.message}
             </p>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-4">
-              <h4 className="font-bold">Payment history · {selection.rows.length} rows</h4>
+              <h4 className="font-bold">Payment history · {selection.rows.length} {selection.rows.length === 1 ? 'row' : 'rows'}</h4>
               {uncategorized > 0 && <button type="button" className="text-xs font-semibold text-blue-700 underline"
                 onClick={() => update({ ...defaults, review: 'uncategorized' })}>
                 Review {uncategorized} uncategorized
@@ -614,6 +624,17 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
                 </label>
               </div>
             )}
+            {pages > 1 && <StatementIndex key={JSON.stringify(filters)} rows={selection.rows} currency={account.currency}
+              inspect={index => {
+                const entry = selection.rows[index];
+                if (!entry) return;
+                setPage(Math.floor(index / 25));
+                requestAnimationFrame(() => {
+                  const target = document.getElementById('statement-row-' + entry.rowNumber);
+                  target?.focus({preventScroll:true});
+                  target?.scrollIntoView?.({block:'center',inline:'nearest'});
+                });
+              }} />}
             {pages > 1 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>Page {currentPage + 1} of {pages}</span>
               <div className="flex gap-3">
@@ -655,6 +676,8 @@ export function StatementImportModal({ isOpen, onClose, temporaryDemo = false }:
                         return (
                           <tr
                             key={row.rowNumber}
+                            id={'statement-row-' + row.rowNumber}
+                            tabIndex={-1}
                             className={`hover:bg-gray-50/70 transition-colors ${
                               row.duplicate ? 'bg-amber-50/30' : row.validationError ? 'bg-red-50/30' : ''
                             }`}

@@ -43,7 +43,7 @@ export function RowDetails({ row }: { row: Entry }) {
       row.failed ? 'Failed' : row.reversal ? 'Refund or reversal' : row.validationError ? 'Needs review' : row.direction === 'DEBIT' ? 'Money sent' : 'Money received', s?.original && 'Corrected'].filter(Boolean).join(' · ')}</span>
     <details className="mt-1 whitespace-normal break-words text-xs leading-5">
       <summary className="cursor-pointer text-blue-700">Bank details</summary>
-      <div className="max-w-72 break-all">
+      <div className="source-fields max-w-72 break-all">
         <p>{row.description}</p>
         {s?.original && <p>Before correction · {s.original}</p>}
         {n?.vpa && <p>UPI · {n.vpa}</p>}

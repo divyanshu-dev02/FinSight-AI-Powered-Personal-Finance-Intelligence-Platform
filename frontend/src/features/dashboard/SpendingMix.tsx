@@ -1,3 +1,5 @@
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -29,16 +31,19 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
         ...merchant, key: merchant.name, color: colors[0], filter: { merchant: merchant.name },
       }));
   const hasOther = byCategory && categories.length > topCategories.length;
-  const slices: string[] = [];
+  const slices: { name: string; amount: number; color: string; start: number; size: number }[] = [];
   if (byCategory && total > 0) {
     let offset = 0;
-    topCategories.forEach(({ amount }, index) => {
-      const end = Math.min(100, offset + amount / total * 100);
-      if (end <= offset) return;
-      slices.push(`${colors[index]} ${offset}% ${end}%`);
-      offset = end;
-    });
-    if (offset < 100) slices.push(`${remainder} ${offset}% 100%`);
+    for (const [index, { name, amount }] of topCategories.entries()) {
+      const size = Math.min(100 - offset, amount / total * 100);
+      if (size <= 0) continue;
+      slices.push({name, amount, color: colors[index]!, start: offset, size});
+      offset += size;
+    }
+    if (hasOther && offset < 100) {
+      const amount = categories.slice(topCategories.length).reduce((sum, entry) => sum + Math.round(entry.amount * 10000), 0) / 10000;
+      slices.push({name: 'Other categories', amount, color: remainder, start: offset, size: 100 - offset});
+    }
   }
 
   return (
@@ -64,13 +69,19 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
         <div className={`mt-4 grid min-w-0 gap-5 ${byCategory ? 'sm:grid-cols-[10rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)]' : ''}`}>
           {slices.length > 0 && (
             <div className="flex min-w-0 flex-col items-center gap-3 pt-1">
-              <div className="grid aspect-square w-40 max-w-full place-items-center rounded-full"
-                style={{ backgroundImage: `conic-gradient(${slices.join(', ')})` }}>
-                <div className="grid aspect-square w-[78%] grid-cols-1 content-center rounded-full bg-white px-2 text-center leading-tight">
+              <ChartArea className="relative grid aspect-square w-40 max-w-full place-items-center">
+                <svg viewBox="0 0 120 120" aria-hidden="true" className="absolute inset-0 -rotate-90">
+                  {slices.map(({name, amount, color, size, start}) => (
+                    <circle key={start} cx="60" cy="60" r="53" strokeWidth="13" fill="none"
+                      stroke={color} pathLength="100" strokeDasharray={size + ' 100'} strokeDashoffset={-start}
+                      {...chartHint(name, { Spent: formatter.format(amount), Share: percentage.format(amount / total) })}/>
+                  ))}
+                </svg>
+                <div className="pointer-events-none grid w-[78%] grid-cols-1 content-center px-2 text-center leading-tight">
                   <span className="text-xs font-medium text-slate-600">Total spent</span>
                   <strong className="mt-1 text-sm font-bold tabular-nums text-slate-900 [overflow-wrap:anywhere]">{formatter.format(total)}</strong>
                 </div>
-              </div>
+              </ChartArea>
               {hasOther && <span className="flex items-center gap-1.5 text-xs text-slate-600">
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: remainder }} aria-hidden="true" /> Other categories
               </span>}
@@ -97,7 +108,7 @@ export function SpendingMix({ categories, merchants, total, formatter, filters }
                       <span className="font-semibold tabular-nums text-slate-900 [overflow-wrap:anywhere]">{formatter.format(entry.amount)} <span className="ml-1 text-xs font-medium text-slate-600">{percentage.format(share)}</span></span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                      <div className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300"
+                      <div className="h-full rounded-full"
                         style={{ width: `${Math.min(share * 100, 100)}%`, backgroundColor: entry.color }} />
                     </div>
                   </li>

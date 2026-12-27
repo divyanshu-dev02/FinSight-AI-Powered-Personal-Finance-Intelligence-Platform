@@ -1,3 +1,5 @@
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ArrowDownLeft, ArrowUpRight, Printer, Search, SlidersHorizontal, X } from 'lucide-react';
@@ -19,14 +21,15 @@ interface Props {
 }
 
 const field = 'min-w-0 w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900';
-function SearchPayments({value,update}:{value:string;update:Props['update']}) {
+function SearchPayments({value,update,pending}:{value:string;update:Props['update'];pending:(busy:boolean)=>void}) {
  const [draft,setDraft]=useState(value);
  const handle=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
- useEffect(()=>{setDraft(value);return ()=>clearTimeout(handle.current)},[value])
+ useEffect(()=>{setDraft(value);pending(false);return ()=>clearTimeout(handle.current)},[value,pending])
  return <input className={field + ' pl-9'} aria-label="Search payments" placeholder="Search payments or categories" type="search"
   value={draft} onChange={e=>{
     const search=e.target.value;setDraft(search);clearTimeout(handle.current);
-    handle.current=setTimeout(()=>update({search}),180)
+    pending(search !== value);
+    if (search !== value) handle.current=setTimeout(()=>{update({search});pending(false)},180)
   }} />
 }
 const colors = ['blue', 'teal', 'violet', 'amber', 'cyan', 'other'];
@@ -82,6 +85,7 @@ function Breakdown({ title, buckets, total, select, currency }: {
 }
 
 export function StatementReport({ tab, rows, matches, currency, filters, update, error, balanceMessage }: Props) {
+  const [searchPending, setSearchPending] = useState(false);
   const [printing, setPrinting] = useState(false);
   const overview=tab==='Overview';
   const spending=tab==='Spending';
@@ -156,14 +160,14 @@ export function StatementReport({ tab, rows, matches, currency, filters, update,
             </button>
           ))}
         </div>
-        <button type="button" className="action-button action-secondary" disabled={!valid} aria-label="Print / Save PDF" onClick={print}>
+        <button type="button" className="action-button action-secondary" disabled={!valid || searchPending} aria-label="Print / Save PDF" onClick={print}>
           <Printer size={16} aria-hidden="true" /><span>Print / Save PDF</span>
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-full sm:basis-48">
           <Search size={16} className="absolute left-3 top-3 text-gray-500" aria-hidden="true" />
-          <SearchPayments key={reset} value={filters.search} update={update}/>
+          <SearchPayments pending={setSearchPending} key={reset} value={filters.search} update={update}/>
         </label>
         <select aria-label="Payment direction" className={field + ' !w-auto grow sm:grow-0'} value={filters.direction}
           onChange={e => update({ direction: e.target.value as Filters['direction'] })}>
@@ -241,12 +245,12 @@ export function StatementReport({ tab, rows, matches, currency, filters, update,
               <h5 className="font-bold">Monthly cash flow</h5>
               <span className="text-xs text-gray-600">Avg. out {cash(fraction(debits, BigInt(months.length) * 100n) * 100n)} per month with records</span>
             </div>
-            <div className="mt-2 flex gap-0.5 overflow-x-auto sm:gap-1">
+            <ChartArea className="mt-2 flex gap-0.5 overflow-x-auto sm:gap-1">
               {months.map(month => {
                 const incoming = report.incoming.get(month.name)?.total ?? 0n;
                 const label = monthLabel(month.name) + ' · In ' + cash(incoming) + ' · Out ' + cash(month.total) + ' · Net ' + cash(incoming-month.total);
                 return <button type="button" key={month.name} onClick={()=>update({month:month.name})}
-                  aria-label={label} title={label} className="flex min-w-20 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs hover:bg-slate-50">
+                  aria-label={label} {...chartHint(monthLabel(month.name), { In: cash(incoming), Out: cash(month.total), Net: cash(incoming-month.total) })} className="flex min-w-20 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs hover:bg-slate-50">
                   <span className="flex h-24 items-end gap-1">
                     <span className="w-5 rounded-t bg-emerald-600" style={{height:percentage(incoming,max)+'%'}}/>
                     <span className="w-5 rounded-t bg-blue-600" style={{height:percentage(month.total,max)+'%'}}/>
@@ -257,7 +261,7 @@ export function StatementReport({ tab, rows, matches, currency, filters, update,
                   <span>Net {incoming<month.total?'−':''}{compactAmount(incoming<month.total?month.total-incoming:incoming-month.total)}</span>
                 </button>;
               })}
-            </div>
+            </ChartArea>
             <p className="text-xs text-slate-600">Rounded chart labels · Tap a month for exact amounts.</p>
           </div>}
           {report.groups.length > 1 && <p className="break-words rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{mainFinding}</p>}

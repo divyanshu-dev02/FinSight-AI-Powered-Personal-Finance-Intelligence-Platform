@@ -78,7 +78,7 @@ function GoalRing({ goal }: { goal: Goal }) {
             stroke="currentColor"
             pathLength="100"
             strokeDasharray={share * 100 + ' 100'}
-            strokeLinecap="round"
+            strokeLinecap="butt"
             transform="rotate(-90 34 34)"
           />
         )}
@@ -298,6 +298,13 @@ export function PlanningPage() {
                     ? 'Target ' + formatDate(item.targetDate)
                     : item.currency + ' · No target date'}
                 </small>
+                {item.targetAmount > 0 && <details className="goal-milestones">
+                  <summary>Milestones</summary>
+                  <ol>{[25,50,75,100].map(n => <li key={n}>
+                    {n}% {item.savedAmount >= item.targetAmount * (n / 100)
+                      ? <span aria-label="reached">✓</span> : <span aria-label="remaining">○</span>}
+                  </li>)}</ol>
+                </details>}
               </div>
               <button
                 type="button"

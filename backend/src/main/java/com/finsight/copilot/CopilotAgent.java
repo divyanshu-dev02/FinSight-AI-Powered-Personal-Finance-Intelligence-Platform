@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Consumer;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -88,6 +89,10 @@ class CopilotAgent {
     }
 
     Answer answer(User user, Request request) {
+        return answer(user, request, ignored -> {});
+    }
+
+    Answer answer(User user, Request request, Consumer<String> stage) {
         LocalDate today = LocalDate.now(ZoneId.of(user.getTimeZone()));
         var summary = tools.planningSummary(user, request, today);
         if (summary.isPresent()) {
@@ -116,14 +121,14 @@ class CopilotAgent {
         }
         try {
             reserveRequest(user.getId());
-            return investigate(user, request);
+            return investigate(user, request, stage);
         } finally {
             capacity.release();
             active.remove(user.getId());
         }
     }
 
-    private Answer investigate(User user, Request request) {
+    private Answer investigate(User user, Request request, Consumer<String> stage) {
         LocalDate today = LocalDate.now(ZoneId.of(user.getTimeZone()));
         YearMonth month = request.month() == null ? YearMonth.from(today) : request.month();
         SpendingPeriods periods = request.comparable()
@@ -144,6 +149,7 @@ class CopilotAgent {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(45));
         for (int round = 0; round <= TOOL_LIMIT && Instant.now().isBefore(deadline); round++) {
             boolean toolsEnabled = used < TOOL_LIMIT && round < TOOL_LIMIT;
+            stage.accept("provider");
             JsonNode response = model.respond(Map.of(
                     "store", false, "instructions", instructions, "input", List.copyOf(input),
                     "include", List.of("reasoning.encrypted_content"), "text", RESPONSE_FORMAT,
@@ -160,6 +166,7 @@ class CopilotAgent {
                 }
             }
             if (calls.isEmpty()) {
+                stage.accept("checking");
                 return parseAnswer(output, citations, request, used > 0);
             }
             if (!toolsEnabled || calls.size() > TOOL_LIMIT - used) {
@@ -173,6 +180,7 @@ class CopilotAgent {
                     throw incomplete();
                 }
                 String tool = call.path("name").asText();
+                stage.accept("records");
                 Object toolOutput = tools.run(tool, args, user, citations);
                 if (round == 0 && calls.size() == 1 && tools.requestsDirectAnswer(tool, args)) {
                     var facts = citations.directFacts();

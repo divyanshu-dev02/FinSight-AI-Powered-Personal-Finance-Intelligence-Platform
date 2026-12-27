@@ -50,11 +50,11 @@ The hosted demo ends at the time shown in the banner (normally 15 minutes). Sign
 
 ### Explore cash flow and payment history
 
-On **Dashboard → Cash flow**, choose monthly or weekly totals. Select the date line to set an inclusive range. Select a bar, then open **Income** or **Expenses** to see matching records. Use **Breakdown → Accounts** for native balances grouped by currency. Net worth uses the existing fixed conversion rates.
+On **Dashboard → Cash flow**, choose monthly or weekly totals. Select the date line to set an inclusive range. Choose **Net**, **Trends** or **Columns** to see the same records from different angles. Select a period, then open **Income** or **Expenses** to see matching records. The small income and expense charts open six months of transactions. Use **Breakdown → Accounts** for native balances grouped by currency. Net worth uses the existing fixed conversion rates.
 
 In **Transactions**, select a payment name to see its original description. A saved merchant name links to payment history for active accounts in the same currency. For eligible records, you can correct the name or category and choose whether to remember a category for future matching imports.
 
-See the [local interface review and test results](docs/frontend-upgrade.md) for the tested build, platform coverage and remaining limitations.
+See [Obsidian Aurora screenshots and usage](docs/ui-review/obsidian.md) and the [visual quality guide and local benchmarks](docs/ui-review/README.md) for the settings, before-and-after screenshots and test coverage. The [earlier interface review](docs/frontend-upgrade.md) covers the original dashboard and analyzer workflows.
 
 ### Import a statement
 

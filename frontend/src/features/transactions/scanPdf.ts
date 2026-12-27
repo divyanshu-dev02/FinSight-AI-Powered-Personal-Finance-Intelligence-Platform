@@ -120,7 +120,7 @@ export async function scanPdf(file: File, password: string, progress: (message: 
     for (let n = 1; n <= doc.numPages; n++) {
       check();
       const page = await doc.getPage(n);
-      progress('Checking page ' + n + ' of ' + doc.numPages + '…');
+      progress('Checking text on page ' + n + ' of ' + doc.numPages + '…');
       const content = await page.getTextContent().catch(() => undefined);
       const text = content?.items.map(item => 'str' in item ? item.str : '').join(' ') ?? '';
       if (/\b\d{1,4}[/ .-](?:\d{1,2}|[a-z]{3,9})[/ .-]\d{1,4}\b/i.test(text)
@@ -132,7 +132,7 @@ export async function scanPdf(file: File, password: string, progress: (message: 
       if (!worker) {
         canvas.width = 595 * scale;
         canvas.height = 842 * scale;
-        progress('Starting scan reader…');
+        progress('Starting OCR for scanned pages…');
         const { createWorker, OEM, PSM } = await import('tesseract.js');
         worker = await createWorker('eng', OEM.LSTM_ONLY, {
           workerPath: '/ocr/v7/worker.min.js', corePath: '/ocr/v7', langPath: '/ocr/v7',
@@ -141,7 +141,7 @@ export async function scanPdf(file: File, password: string, progress: (message: 
         await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, user_defined_dpi: '288' });
       }
       check();
-      progress('Reading scan ' + n + ' of ' + doc.numPages + '…');
+      progress('OCR · Reading scan ' + n + ' of ' + doc.numPages + '…');
       const unit = page.getViewport({ scale: 1 });
       const rotation = (page.rotate + (unit.width > unit.height ? 90 : 0)) % 360;
       const width = Math.min(unit.width, unit.height);
@@ -168,6 +168,7 @@ export async function scanPdf(file: File, password: string, progress: (message: 
           } catch (error) {
             if (!(error instanceof Error) || !error.message.includes('transaction grid')) throw error;
             check();
+            progress('Checking rotated scan on page ' + n + '…');
             await render((rotation + 180) % 360);
             return readPage(engine, canvas, n);
           }

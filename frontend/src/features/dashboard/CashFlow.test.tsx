@@ -24,6 +24,13 @@ it('keeps exact daily amounts and clamps a custom weekly drill-down to the selec
       </QueryClientProvider>,
     );
     const panel = within(screen.getByRole('region', { name: 'Cash flow' }));
+    await panel.findByRole('button', {name:'Trends'});
+    for (const mode of ['Trends','Net','Columns']) {
+      fireEvent.click(panel.getByRole('button',{name:mode}));
+      expect(panel.getByRole('button',{name:mode})).toHaveAttribute('aria-pressed','true');
+      expect(panel.getByRole('button',{name:/28 Feb|29 Feb/})).toHaveAttribute('aria-label',expect.stringContaining('₹1,000.0002'));
+    }
+    expect(get).toHaveBeenCalledTimes(1);
     fireEvent.click(panel.getByRole('button', { name: 'Weekly' }));
     fireEvent.click(panel.getByText(/INR/, { selector: 'summary' }));
     fireEvent.change(panel.getByLabelText('From'), { target: { value: '2024-02-29' } });

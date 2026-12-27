@@ -1,0 +1,61 @@
+.chart-hint,
+.balance-hint {
+  pointer-events: none;
+  width: max-content;
+  max-width: min(21rem, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow:
+    0 6px 20px #08163022,
+    0 2px 4px #08163012;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    500 13px/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.chart-hint {
+  position: fixed;
+  z-index: 55;
+}
+.chart-hint-heading {
+  font-weight: 650;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.chart-hint-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.chart-hint-line + .chart-hint-line {
+  margin-top: 3px;
+}
+.chart-hint-line b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.balance-hint {
+  max-width: min(14rem, calc(100vw - 110px));
+}
+@media print {
+  .chart-hint,
+  .balance-hint {
+    display: none;
+  }
+}
+.trend-button:focus-visible {
+  outline-offset: -3px !important;
+}
+.trend-button:is(:hover, :focus-visible, [aria-pressed='true']) > span:last-child {
+  background: var(--wash);
+  color: var(--blue);
+}

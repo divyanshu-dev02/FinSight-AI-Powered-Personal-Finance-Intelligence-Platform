@@ -7,7 +7,7 @@ const RegisterPage = lazy(() =>
   import('@/features/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 );
 const Analyzer = lazy(() => import('@/features/transactions/Analyzer'));
-import { AppLayout } from '@/app/AppLayout';
+const AppLayout = lazy(() => import('./AppLayout').then(m => ({ default: m.AppLayout })));
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 
 const DashboardPage = lazy(() =>

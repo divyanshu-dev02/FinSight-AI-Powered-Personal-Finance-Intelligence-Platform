@@ -1,0 +1,587 @@
+.auth-shell .auth-panel {
+  background:
+    radial-gradient(ellipse at 88% 50%, #3378cd88, transparent 60%),
+    linear-gradient(145deg, #101f4d, #1d4097 68%, #132864);
+  padding: clamp(28px, 3.6vw, 64px);
+}
+[data-theme='dark'] .auth-shell .auth-panel {
+  background: var(--base);
+}
+[data-theme='dark'] .auth-panel-title em,
+[data-theme='dark'] .auth-intro,
+[data-theme='dark'] .product-tour p {
+  color: rgb(var(--text-secondary));
+}
+[data-theme='dark'] .product-tour button[aria-pressed='true'] {
+  color: var(--base);
+}
+.auth-panel .auth-panel-content {
+  padding: clamp(26px, 5vh, 70px) 0 0;
+}
+.auth-panel .auth-panel-title {
+  font-size: clamp(37px, 4.35vw, 74px);
+  line-height: 1.02;
+  letter-spacing: -0.052em;
+}
+.auth-panel-title em {
+  font-style: normal;
+  color: #98efdd;
+}
+.auth-intro,
+.product-tour p {
+  font-size: clamp(15px, 1.15vw, 18px);
+  color: #d5e6ff;
+  max-width: 26em;
+  margin-top: 1em;
+}
+.art-space {
+  position: relative;
+  flex: 1;
+  min-height: clamp(210px, 24vw, 435px);
+}
+
+.product-tour {
+  position: relative;
+}
+.product-tour > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.product-tour button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 24px;
+  padding: 0 clamp(9px, 1.05vw, 20px);
+  font-size: 14px;
+  font-weight: 600;
+  background: #ffffff10;
+  border: 1px solid #ffffff32;
+}
+.product-tour button[aria-pressed='true'] {
+  background: #fff;
+  color: #1b3172;
+}
+.product-tour button:focus-visible {
+  outline-color: #9dfde9 !important;
+}
+.product-tour p {
+  min-height: 4.5em;
+  font-size: 15px;
+  max-width: 34em;
+}
+.auth-shell .auth-form-area {
+  background: radial-gradient(ellipse at top right, var(--sky-glow), transparent 54%), var(--paper);
+}
+.auth-shell .auth-form input,
+.auth-form .action-primary {
+  min-height: 46px;
+  border-radius: 12px;
+}
+@media (max-width: 767px) {
+  .auth-shell .auth-form-area {
+    align-items: start;
+    padding-top: max(26px, 8vh);
+  }
+  .auth-shell .auth-form h1 {
+    margin-top: clamp(36px, 8vh, 68px);
+  }
+}
+@media (min-width: 768px) and (max-width: 1030px) {
+  .product-tour button {
+    font-size: 13px;
+  }
+  .product-tour svg {
+    display: none;
+  }
+}
+.quality-picker {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px;
+}
+.frame .metric-card,
+.frame .surface,
+.frame .dashboard-panel,
+.frame .wallet-account,
+.frame .copilot-chat {
+  box-shadow:
+    0 1px 2px #12255006,
+    0 10px 30px -20px #13265738,
+    inset 0 1px #ffffff12;
+}
+[data-theme='dark']
+  .frame
+  :is(.surface, .metric-card, .dashboard-panel, .wallet-account, .copilot-chat) {
+  box-shadow:
+    inset 0 1px #ffffff06,
+    0 3px 10px #0002;
+}
+.frame .metric-card:not(:first-child),
+.frame .wallet-account {
+  background: linear-gradient(
+    145deg,
+    var(--paper) 54%,
+    color-mix(in srgb, var(--wash) 47%, var(--paper))
+  );
+}
+.frame .metric-card:first-child,
+.account-summary .surface:first-child {
+  background: linear-gradient(115deg, #163679 7%, #264bc5 65%, #117e95);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+[data-theme='dark'] .frame .metric-card,
+[data-theme='dark'] .frame .wallet-account,
+[data-theme='dark'] .account-summary .surface:first-child {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.frame .metric-card:first-child:before,
+.account-summary .surface:first-child:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    ellipse 67% 135% at 110% 148%,
+    transparent 0 7px,
+    #fff3 8px,
+    transparent 9px
+  );
+  mask-image: linear-gradient(120deg, transparent 48%, black);
+}
+.frame .metric-value {
+  letter-spacing: -0.03em;
+}
+.frame .flow-reading {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.flow-reading a:hover b,
+.wallet-account a:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.flow-bars button {
+  position: relative;
+}
+.flow-bars button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px var(--blue);
+}
+.frame .slice:hover,
+.frame .slice:focus-visible {
+  background: var(--wash);
+  border-radius: 9px;
+}
+.wallet-account:before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--blue), var(--bar-in));
+}
+.goal-milestones {
+  font-size: 13px;
+  margin-top: 8px;
+}
+.goal-milestones summary {
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.goal-milestones ol {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 0;
+}
+.goal-milestones li {
+  border: 1px solid currentColor;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.copilot-orb {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 9px;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 24%, #eafffc 2%, #54e4ce 17%, #4257da 55%, #9e75ed 82%);
+  box-shadow:
+    inset 0 0 0 1px #4356d333,
+    0 2px 6px #4257da33;
+}
+.compare-link {
+  display: block;
+  padding: 6px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.compare-link span {
+  display: block;
+  min-height: 7px;
+  background: var(--wash);
+  border-radius: 8px;
+  margin-top: 5px;
+}
+.compare-link i {
+  display: block;
+  height: 7px;
+  background: var(--bar-out);
+  border-radius: 8px;
+}
+.compare-link:first-child i {
+  background: var(--muted);
+}
+.compare-link:hover {
+  text-decoration: underline;
+}
+@keyframes thinking {
+  to {
+    transform: scale(0.82);
+    opacity: 0.65;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-quality='flat'])
+    :is(
+      .wallet-model,
+      .wallet-account,
+      .switcher button,
+      .slice,
+      .flow-bars button,
+      .product-tour button,
+      .goal-ring circle
+    ) {
+    transition:
+      transform 0.2s ease,
+      background-color 0.16s,
+      box-shadow 0.16s,
+      stroke-dasharray 0.2s;
+  }
+  html:not([data-quality='flat']):not([data-paused]) .copilot-orb.busy {
+    animation: thinking 0.8s ease infinite alternate;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-quality='high'] .wallet-account:hover {
+      transform: perspective(900px) rotateX(1.7deg) translateY(-3px);
+    }
+  }
+  @supports (animation-timeline: view()) {
+    [data-quality='high'] .orbit {
+      animation: drift linear both;
+      animation-timeline: view();
+    }
+    @keyframes drift {
+      from {
+        transform: rotate(-24deg);
+      }
+      to {
+        transform: rotate(-10deg);
+      }
+    }
+  }
+}
+html[data-quality='flat'] *,
+html[data-quality='flat'] *:before,
+html[data-quality='flat'] *:after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-paused] * {
+  animation-play-state: paused !important;
+}
+
+[data-theme='dark'] .frame .metric-card:first-child::before,
+[data-theme='dark'] .account-summary .surface:first-child::before,
+[data-theme='dark'] .wallet-account::before,
+[data-theme='dark'] .copilot-chat #copilot-chat-title::before {
+  content: none;
+}
+[data-theme='dark'] .theme-select .theme-select-icon {
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+[data-theme='dark'] .dock .rail-item[aria-current='page'] {
+  color: var(--blue);
+  background: rgb(var(--surface-hover));
+}
+[data-theme='dark'] .rail-item:hover,
+[data-theme='dark'] .icon-btn:hover {
+  color: var(--ink);
+}
+[data-theme='dark'] :is(.chart-hint, .balance-hint) {
+  background: rgb(var(--surface-muted));
+  border-color: rgb(var(--border-strong));
+  box-shadow: 0 8px 24px #0005;
+}
+[data-theme='dark'] .chart-hint-heading {
+  border-color: rgb(var(--border-strong));
+}
+[data-theme='dark'] .chart-hint-line {
+  color: rgb(var(--text-secondary));
+}
+
+/* Position the accessible period buttons and SVG on the same zero-based scale. */
+.flow-options {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.flow-options .switcher {
+  padding: 2px;
+}
+.flow-options .switcher button {
+  font-size: 12px;
+  padding: 4px 9px;
+}
+.flow-legend span .net-key {
+  background: var(--plot-net);
+}
+.flow-plot {
+  position: absolute;
+  pointer-events: none;
+  inset: 8px 0 auto;
+  width: 100%;
+  height: 152px;
+  overflow: visible;
+}
+.flow-bars:not([data-plot='Columns']) button > span {
+  position: relative;
+  height: 152px;
+  margin-top: 8px;
+  padding: 0;
+}
+.frame .flow-bars:not([data-plot='Columns']) button:is(:hover, [aria-pressed='true']) {
+  background: transparent;
+  box-shadow: none;
+}
+.flow-bars:not([data-plot='Columns']) button[aria-pressed='true'] > span::before {
+  content: '';
+  border-left: 1px dashed color-mix(in srgb, var(--blue) 55%, transparent);
+  position: absolute;
+  inset: 0 auto 0 50%;
+}
+.plot-dot {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid;
+  background: var(--paper);
+}
+.flow-bars button:is(:hover, :focus-visible, [aria-pressed='true']) .plot-dot {
+  background: currentColor;
+  border-color: var(--paper);
+  transform: translate(-50%, -50%) scale(1.45);
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 20%, transparent);
+}
+.metric-spark {
+  width: clamp(48px, 32%, 92px);
+  margin-left: auto;
+  color: var(--in);
+}
+.metric-spark.expenses {
+  color: var(--out);
+}
+.metric-spark a {
+  display: block;
+  padding: 4px 0;
+}
+.metric-spark svg {
+  width: 100%;
+  height: 24px;
+  overflow: visible;
+}
+.frame .metric-card dt:has(.metric-spark) {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+@media (max-width: 1150px) {
+  .frame .metric-card dt:has(.metric-spark) .metric-icon {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .metric-spark a {
+    padding-block: 3px;
+  }
+  .metric-spark svg {
+    height: 19px;
+  }
+}
+
+[data-theme='dark'] body {
+  font-family:
+    Inter,
+    'Plus Jakarta Sans',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+[data-theme='dark'] :is(.metric-value, .flow-reading, .statement-rows, .slice, .recent-list) {
+  font-variant-numeric: tabular-nums;
+}
+[data-theme='dark'] .frame .metric-card dt {
+  flex-direction: row;
+  justify-content: start;
+  gap: 8px;
+  align-items: center;
+  font-weight: 550;
+}
+[data-theme='dark'] .frame .metric-card:first-child,
+[data-theme='dark'] .account-summary .surface:first-child {
+  background: radial-gradient(ellipse at 0 0, #a855f726, transparent 84%), var(--paper);
+  border-color: rgb(var(--border-violet));
+}
+[data-theme='dark'] .metric-card[data-metric='totalNetWorth'] {
+  --badge: var(--plot-net);
+}
+[data-theme='dark'] .metric-card[data-metric='totalIncome'] {
+  --badge: var(--in);
+}
+[data-theme='dark'] .metric-card[data-metric='totalExpense'] {
+  --badge: var(--out);
+}
+[data-theme='dark'] .metric-card[data-metric='savingsRatePercentage'] {
+  --badge: var(--savings);
+}
+[data-theme='dark'] .frame .metric-card[data-metric] .metric-icon,
+[data-theme='dark'] .frame .recent-list .metric-icon {
+  color: var(--badge, var(--chart-cyan));
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+[data-theme='dark'] .recent-list .metric-green {
+  --badge: var(--in);
+}
+[data-theme='dark'] .recent-list .metric-icon:has(.lucide-utensils) {
+  --badge: var(--chart-amber);
+}
+[data-theme='dark'] .recent-list .metric-icon:has(.lucide-shopping-bag, .lucide-house) {
+  --badge: var(--plot-net);
+}
+[data-theme='dark'] .recent-list .metric-icon:has(.lucide-shopping-cart) {
+  --badge: var(--savings);
+}
+[data-theme='dark'] .frame .flow-reading b {
+  margin-top: 4px;
+}
+[data-theme='dark'] .frame .flow-reading a:first-child b {
+  color: var(--in);
+}
+[data-theme='dark'] .frame .flow-reading a:nth-child(2) b {
+  color: var(--out);
+}
+[data-theme='dark'] .flow-legend i,
+[data-theme='dark'] .slice i {
+  border-radius: 50%;
+}
+[data-theme='dark'] .frame .switcher button[aria-pressed='true'] {
+  background: rgb(var(--surface-violet));
+  color: rgb(var(--text-violet));
+  box-shadow: inset 0 0 0 1px rgb(var(--border-violet));
+}
+[data-theme='dark'] .frame .copilot-layout .copilot-chat {
+  background:
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    linear-gradient(120deg, var(--plot-violet), var(--plot-indigo) 38%, var(--line) 65%, #22d3ee80)
+      border-box;
+  border-color: transparent;
+}
+[data-theme='dark'] .copilot-chat .copilot-orb {
+  flex-shrink: 0;
+  margin-right: 0;
+  box-shadow: none;
+  width: 18px;
+  height: 18px;
+  background: linear-gradient(
+    140deg,
+    var(--chart-cyan),
+    var(--plot-indigo) 47%,
+    var(--plot-violet)
+  );
+  border: 3px solid transparent;
+  mask: radial-gradient(circle, transparent 34%, black 38%);
+}
+[data-theme='dark'] .copilot-chat article > p {
+  background: rgb(var(--surface-violet));
+}
+[data-theme='dark'] .compare-link:not(:first-child) i,
+[data-theme='dark'] [data-spending-bar] {
+  background: linear-gradient(135deg, var(--chart-violet), var(--chart-blue));
+}
+[data-theme='dark'] .analyzer-body .drop {
+  background: linear-gradient(135deg, #a855f713, #6366f115);
+  border-color: rgb(var(--border-indigo));
+}
+[data-theme='dark'] .analyzer-body .drop:is(:hover, :focus-within, .dragging) {
+  border-color: var(--chart-cyan);
+  background: var(--wash);
+}
+.source-fields {
+  margin-top: 6px;
+  padding: 8px 12px;
+  background: var(--wash);
+  border-left: 2px solid var(--blue);
+  border-radius: 4px;
+}
+.statement-rows tr:focus-within {
+  box-shadow: inset 3px 0 var(--blue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plot-dot,
+  .metric-spark svg {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .metric-spark a:is(:hover, :focus-visible) svg {
+    transform: translateY(-2px);
+  }
+}
+.statement-index {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--blue);
+}
+.statement-index p {
+  margin: 6px 0 10px;
+}
+.statement-index [role='option'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 12px;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.statement-index [role='option']:is(:hover, [aria-selected='true']) {
+  background: var(--wash);
+}
+.statement-index [role='option'] b {
+  max-width: 55%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 13px;
+}

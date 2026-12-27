@@ -1,12 +1,27 @@
-import type { ReactNode } from 'react';
-import { ArrowLeftRight, CalendarDays, LayoutDashboard } from 'lucide-react';
+import { lazy, Suspense, useState, useEffect, type ReactNode } from 'react';
+import { ChartColumn, FileCheck2, Sparkles } from 'lucide-react';
 import { ThemeSelect } from '@/components/ThemeSelect';
 import { Brand } from '@/components/Brand';
 
+const WalletArt = lazy(() =>
+  import('./WalletArt').catch(() => ({ default: () => <img src="/horizon.svg" alt="" /> })),
+);
 const highlights = [
-  { label: 'Analyze bank statements before importing', icon: ArrowLeftRight },
-  { label: 'Explore payments and spending trends', icon: LayoutDashboard },
-  { label: 'Ask Copilot about your money', icon: CalendarDays },
+  {
+    label: 'Statements',
+    icon: FileCheck2,
+    text: 'Review entries and check balances before importing a statement.',
+  },
+  {
+    label: 'Trends',
+    icon: ChartColumn,
+    text: 'Compare monthly income and expenses. Open any period to see the payments behind it.',
+  },
+  {
+    label: 'Copilot',
+    icon: Sparkles,
+    text: 'Ask “Where did my money go?” and check the records behind the answer.',
+  },
 ];
 
 export function AuthShell({
@@ -18,26 +33,53 @@ export function AuthShell({
   description: string;
   children: ReactNode;
 }) {
+  const [step, setStep] = useState(0);
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(min-width: 768px)');
+    if (!media) return;
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   return (
     <main className="auth-shell">
       <aside className="auth-panel">
         <Brand />
         <div className="auth-panel-content">
           <p className="auth-panel-title">
-            Understand your money.
+            Your finances,
             <br />
-            Make better decisions.
+            <em>in focus.</em>
           </p>
-          <ul>
-            {highlights.map(({ label, icon: Icon }) => (
-              <li key={label}>
-                <Icon size={20} aria-hidden="true" />
-                {label}
-              </li>
-            ))}
-          </ul>
+          <p className="auth-intro">
+            Turn bank statements into a clear picture of your spending, savings and goals.
+          </p>
         </div>
-        <img alt="" className="horizon" src="/horizon.svg" width="960" height="520" />
+        <div className="art-space">
+          {desktop && (
+            <Suspense fallback={null}>
+              <WalletArt step={step} />
+            </Suspense>
+          )}
+        </div>
+        <div className="product-tour">
+          <div role="group" aria-label="Explore FinSight">
+            {highlights.map(({ label, icon: Icon }, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={step === i}
+                onClick={() => setStep(i)}
+              >
+                <Icon size={16} aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+          <p aria-live="polite">{highlights[step]?.text}</p>
+        </div>
       </aside>
       <section className="auth-form-area" aria-labelledby="auth-title">
         <div className="auth-form">

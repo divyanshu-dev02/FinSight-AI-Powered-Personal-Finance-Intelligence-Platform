@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Send } from 'lucide-react';
+import { completeReply, progressLabel, StreamRateLimit } from './stream';
 import { QuestionMenu } from './QuestionMenu';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -32,9 +33,20 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
   const provider = availability.data?.provider;
   const consent = !!provider && consentedProvider === provider;
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [stage, setStage] = useState<string>();
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState<string>();
   const [retryAt, setRetryAt] = useState<number>();
+  const indicator = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const orb = indicator.current;
+    if (!pending || !orb || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      orb.style.animationPlayState = entry?.isIntersecting ? 'running' : 'paused';
+    });
+    observer.observe(orb);
+    return () => observer.disconnect();
+  }, [pending]);
   const latest = useRef<HTMLElement>(null);
   useEffect(() => { latest.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns]);
   const controller = useRef<AbortController>(null);
@@ -67,6 +79,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
     const allowProvider = !direct && consent && !retryAt;
     const request = new AbortController();
     controller.current = request;
+    setStage(undefined);
     setPending(question);
     setError(undefined);
     try {
@@ -74,19 +87,31 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
         { role: 'user', content: turn.question },
         { role: 'assistant', content: turn.answer },
       ]);
-      const { data } = await api.post<ApiResponse<Reply>>('/copilot/chat', {
+      const { data } = await api.post<ApiResponse<Reply> | string>('/copilot/chat', {
         question, consent: allowProvider, month, comparable, provider, history,
-      }, { signal: request.signal });
+      }, {
+        signal: request.signal,
+        params: allowProvider ? { stream: true } : undefined,
+        onDownloadProgress: allowProvider ? ({ event }) => {
+          if (controller.current !== request || request.signal.aborted) return;
+          const text = event?.target?.responseText;
+          if (typeof text === 'string') {
+            const next = progressLabel(text);
+            if (next) setStage(next);
+          }
+        } : undefined,
+      });
       if (!request.signal.aborted) {
-        setTurns(current => [...current, { question, allowProvider, ...data.data }]);
+        const reply = completeReply<Reply>(data);
+        setTurns(current => [...current, { question, allowProvider, ...reply }]);
         setMenu(false);
         if (!direct) setInput('');
       }
     } catch (failure) {
       if (!request.signal.aborted) {
         const response = isAxiosError<ApiResponse<unknown>>(failure) ? failure.response : undefined;
-        const seconds = Number(response?.headers['retry-after']);
-        if (response?.status === 429 && Number.isInteger(seconds) && seconds > 0 && seconds <= 86_400) {
+        const seconds = failure instanceof StreamRateLimit ? failure.seconds : Number(response?.headers['retry-after']);
+        if ((response?.status === 429 || failure instanceof StreamRateLimit) && Number.isInteger(seconds) && seconds > 0 && seconds <= 86_400) {
           setMenu(true);
           setRetryAt(Date.now() + seconds * 1000);
           setError(undefined);
@@ -111,7 +136,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
   return (
     <section aria-labelledby="copilot-chat-title" className="copilot-chat space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="copilot-chat-title" className="text-lg font-bold text-slate-900">{hindi ? 'अपने रिकॉर्ड से पूछें' : 'Ask about your money'}</h2>
+        <h2 id="copilot-chat-title" className="text-lg font-bold text-slate-900"><span ref={indicator} className={'copilot-orb' + (pending ? ' busy' : '')} aria-hidden/>{hindi ? 'अपने रिकॉर्ड से पूछें' : 'Ask about your money'}</h2>
         {(turns.length > 0 || pending) && <button type="button" onClick={clear} className="text-sm font-semibold text-blue-700 underline">{hindi ? 'नई बातचीत' : 'New chat'}</button>}
       </div>
       {availability.isPending && <p role="status" className="text-sm text-slate-600">Checking chat availability…</p>}
@@ -141,7 +166,7 @@ export function CopilotChat({ month, comparable }: { month: string; comparable: 
             </div>
           </article>
         ))}
-        {pending && <p className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />{hindi ? 'जाँच रहे हैं…' : 'Checking your question…'}</p>}
+        {pending && <p role="status" className="break-words text-sm text-slate-700"><strong>{pending}</strong><br />{hindi ? 'जाँच रहे हैं…' : stage ?? 'Checking your question…'}</p>}
       </div>
       {turns.length > 0 && (
         <button type="button" aria-controls="copilot-options" aria-expanded={menu} disabled={!!pending}

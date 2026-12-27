@@ -25,7 +25,7 @@ export default function BalancePlot({
     [balances],
   );
   return (
-    <div className="balance-plot" aria-label="Running balances in file order">
+    <div className="balance-plot" role="group" aria-label="Running balances in file order">
       <ResponsiveContainer width="100%" height={194} minWidth={0}>
         <LineChart
           data={data}
@@ -49,7 +49,7 @@ export default function BalancePlot({
             content={({ active, payload }) => {
               const sample: Sample | undefined = payload?.[0]?.payload?.sample;
               return active && sample ? (
-                <div className="surface text-xs">
+                <div className="balance-hint">
                   #{sample.row.rowNumber} · {sample.row.date}
                   <br />
                   <strong>{cash(sample.value)}</strong>

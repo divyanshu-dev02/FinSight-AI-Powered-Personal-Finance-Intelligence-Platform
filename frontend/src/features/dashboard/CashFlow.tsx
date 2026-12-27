@@ -1,62 +1,22 @@
-import { useMemo, useState } from 'react';
+import { chartHint } from '@/components/chartHint';
+import { ChartArea } from '@/components/ChartArea';
+import { memo, useMemo, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, CalendarDays } from 'lucide-react';
-import { api, type ApiResponse } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { Skeleton, Status, Switcher } from '@/components/Elements';
-import { money, percentage, units } from '@/features/transactions/statementAnalysis';
+import { money, percentage } from '@/features/transactions/statementAnalysis';
 
-type Point = { date: string; income: string; expenses: string; unassigned: number };
-type View = 'Monthly' | 'Weekly';
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-const date = (s: string) => new Date(s + 'T00:00:00Z');
-const offset = (s: string, n: number) => iso(new Date(+date(s) + n * 86400000));
-const monthName = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
-function range(month: string, view: View) {
-  const d = date(month + '-01');
-  const end = iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
-  if (view === 'Monthly') d.setUTCMonth(d.getUTCMonth() - 5);
-  return { start: iso(d), end };
+import { date, range, series, useFlow, type View, type PlotMode, plotSeries } from './flowData';
+import { FlowPlot } from './FlowPlot';
+
+function watchTheme(update: () => void) {
+  const observer = new MutationObserver(update);
+  observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  return () => observer.disconnect();
 }
-function series(points: Point[], start: string, end: string, view: View) {
-  const output = [];
-  const byDate = new Map(points.map((p) => [p.date, p]));
-  for (let d = start; d <= end;) {
-    const from = d;
-    const next = date(d);
-    if (view === 'Weekly') next.setUTCDate(next.getUTCDate() + 7);
-    else next.setUTCMonth(next.getUTCMonth() + 1, 1);
-    const last = offset(iso(next), -1);
-    const to = last > end ? end : last;
-    let income = 0n,
-      expenses = 0n,
-      missing = 0;
-    for (; d <= to; d = offset(d, 1)) {
-      const p = byDate.get(d);
-      if (!p) continue;
-      const plus = units(p.income),
-        minus = units(p.expenses);
-      if (plus === null || minus === null) throw Error('Amount outside supported precision');
-      income += plus;
-      expenses += minus;
-      missing += p.unassigned;
-    }
-    output.push({
-      from,
-      to,
-      income,
-      expenses,
-      missing,
-      label:
-        view === 'Monthly'
-          ? monthName.format(date(from))
-          : Number(from.slice(-2)) + ' ' + monthName.format(date(from)),
-    });
-  }
-  return output;
-}
-export function CashFlow({
+
+export const CashFlow = memo(function CashFlow({
   month,
   currency,
   userId,
@@ -70,24 +30,36 @@ export function CashFlow({
   const [error, setError] = useState('');
   const [pick, setPick] = useState('');
   const { start, end } = custom ?? range(month, view);
-  const data = useQuery({
-    queryKey: ['dashboard-summary', 'flow', userId, currency, start, end],
-    queryFn: async ({ signal }) =>
-      (
-        await api.get<ApiResponse<Point[]>>('/dashboard/cash-flow', {
-          params: { start, end, currency },
-          signal,
-        })
-      ).data.data,
-  });
+  const data = useFlow(userId, currency, start, end);
+  const [chosen, setMode] = useState<PlotMode>();
+  const dark = useSyncExternalStore(
+    watchTheme,
+    () => document.documentElement.dataset.theme === 'dark',
+  );
+  const mode = chosen ?? (dark ? 'Net' : 'Columns');
   const bars = useMemo(
-    () => series(data.data ?? [], start, end, view),
-    [data.data, start, end, view],
+    () =>
+      series(data.data ?? [], start, end, view).map((b) => {
+        const inflow = money(b.income, currency);
+        const outflow = money(b.expenses, currency);
+        const net = money(b.income - b.expenses, currency);
+        return {
+          ...b,
+          hint: chartHint(formatDate(b.from) + ' – ' + formatDate(b.to), {
+            Income: inflow,
+            Expenses: outflow,
+            'Net cash flow': net,
+          }),
+          caption: `${formatDate(b.from)} – ${formatDate(b.to)} · Income ${inflow} · Expenses ${outflow} · Net ${net}`,
+        };
+      }),
+    [data.data, start, end, view, currency],
   );
   const max = bars.reduce(
     (m, b) => [b.income, b.expenses].reduce((a, n) => (n > a ? n : a), m),
     0n,
   );
+  const plot = useMemo(() => plotSeries(bars, mode), [bars, mode]);
   const selected = bars.find((b) => b.from === pick) ?? bars.at(-1)!;
   const query = new URLSearchParams({ from: selected.from, to: selected.to, unit: currency });
   const cash = (v: bigint) => money(v, currency);
@@ -178,51 +150,84 @@ export function CashFlow({
         </Status>
       ) : (
         <>
-          <div className="flow-legend">
-            <span>
-              <i /> Income
-            </span>
-            <span>
-              <i /> Expenses
-            </span>
+          <div className="flow-options">
+            <div className="flow-legend">
+              {mode === 'Net' ? (
+                <span>
+                  <i className="net-key" /> Net cash flow
+                </span>
+              ) : (
+                <>
+                  <span>
+                    <i /> Income
+                  </span>
+                  <span>
+                    <i /> Expenses
+                  </span>
+                </>
+              )}
+            </div>
+            <Switcher
+              label="Cash flow chart"
+              values={['Net', 'Trends', 'Columns'] as const}
+              current={mode}
+              select={setMode}
+            />
           </div>
           {max > 0n ? (
-            <div className="flow-scroll">
+            <ChartArea className="flow-scroll">
               <div
                 className="flow-bars"
+                data-plot={mode}
                 style={{
                   minWidth: Math.max(0, bars.length * (view === 'Weekly' ? 61 : 42)) + 'px',
                 }}
               >
-                {bars.map((b) => {
-                  const caption =
-                    formatDate(b.from) +
-                    ' – ' +
-                    formatDate(b.to) +
-                    ' · Income ' +
-                    cash(b.income) +
-                    ' · Expenses ' +
-                    cash(b.expenses) +
-                    ' · Net ' +
-                    cash(b.income - b.expenses);
+                {mode !== 'Columns' && <FlowPlot plot={plot} />}
+                {bars.map((b, index) => {
                   return (
                     <button
                       key={b.from}
-                      title={caption}
-                      aria-label={caption}
+                      {...b.hint}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                        const next =
+                          event.key === 'ArrowRight'
+                            ? event.currentTarget.nextElementSibling
+                            : event.currentTarget.previousElementSibling;
+                        if (next instanceof HTMLButtonElement) {
+                          event.preventDefault();
+                          next.focus();
+                          next.click();
+                        }
+                      }}
+                      aria-label={b.caption}
                       aria-pressed={selected === b}
                       onClick={() => setPick(b.from)}
                     >
                       <span>
-                        <i style={{ height: percentage(b.income, max) + '%' }} />
-                        <i style={{ height: percentage(b.expenses, max) + '%' }} />
+                        {mode === 'Columns' ? (
+                          <>
+                            <i style={{ height: percentage(b.income, max) + '%' }} />
+                            <i style={{ height: percentage(b.expenses, max) + '%' }} />
+                          </>
+                        ) : (
+                          plot.lines.map((line) => (
+                            <span
+                              key={line.color}
+                              className="plot-dot"
+                              aria-hidden
+                              style={{ top: line.y[index] + '%', color: line.color }}
+                            />
+                          ))
+                        )}
                       </span>
                       {b.label}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </ChartArea>
           ) : (
             <div className="flow-empty">
               No recorded cash flow for these dates. <Link to="/analyzer">Analyze a statement</Link>
@@ -256,4 +261,4 @@ export function CashFlow({
       )}
     </section>
   );
-}
+});
